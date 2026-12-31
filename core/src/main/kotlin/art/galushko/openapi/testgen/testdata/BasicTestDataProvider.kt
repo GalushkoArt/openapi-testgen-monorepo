@@ -73,7 +73,7 @@ public class BasicTestDataProvider(
      * Malformed email address.
      * @return an invalid email string
      */
-    public fun invalidEmailValue(): String = valueFor("invalidEmailValue", "invalid.email@example")
+    public fun invalidEmailValue(): String = valueFor("invalidEmailValue", "invalid.email.example.com")
 
     /**
      * Placeholder invalid API key.

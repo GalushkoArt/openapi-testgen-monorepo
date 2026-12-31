@@ -44,3 +44,16 @@ site/
 
 # Generated during docs builds from the root CHANGELOG.md
 docs/changelog/CHANGELOG.md
+
+### Local tooling & caches ###
+.wrangler/
+/package-lock.json
+__pycache__/
+*.pyc
+.venv/
+
+### Secrets ###
+*.asc
+*.gpg
+.env*
+.dev.vars*

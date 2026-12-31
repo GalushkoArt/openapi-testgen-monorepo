@@ -16,11 +16,44 @@ package art.galushko.openapi.testgen.example.util
  */
 public fun <T> List<List<T>>.cartesianProduct(): List<List<T>> {
     if (this.isEmpty()) return emptyList()
-    return this.fold(listOf(emptyList())) { acc, list ->
-        acc.flatMap { combination ->
-            list.map { element ->
-                combination + element
-            }
+
+    var totalSize = 1L
+    for (i in this.indices) {
+        val dimensionSize = this[i].size
+        if (dimensionSize == 0) return emptyList()
+        check(totalSize <= MAX_CARTESIAN_PRODUCT_SIZE / dimensionSize) {
+            "Cartesian product size exceeds maximum supported capacity ($MAX_CARTESIAN_PRODUCT_SIZE)"
         }
+        totalSize *= dimensionSize
     }
+
+    val arity = this.size
+    if (totalSize == 1L) {
+        return listOf(List(arity) { this[it][0] })
+    }
+
+    val result = ArrayList<List<T>>(minOf(totalSize, INITIAL_CAPACITY_CAP).toInt())
+    val indices = IntArray(arity)
+    while (true) {
+        val combination = ArrayList<T>(arity)
+        for (axis in 0 until arity) {
+            combination.add(this[axis][indices[axis]])
+        }
+        result.add(combination)
+
+        var axis = arity - 1
+        while (axis >= 0) {
+            indices[axis]++
+            if (indices[axis] < this[axis].size) {
+                break
+            }
+            indices[axis] = 0
+            axis--
+        }
+        if (axis < 0) break
+    }
+    return result
 }
+
+private const val MAX_CARTESIAN_PRODUCT_SIZE: Long = Int.MAX_VALUE.toLong()
+private const val INITIAL_CAPACITY_CAP: Long = 65_536L

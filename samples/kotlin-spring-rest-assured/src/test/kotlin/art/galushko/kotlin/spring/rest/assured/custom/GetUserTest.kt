@@ -45,13 +45,10 @@ class GetUserTest {
     @DisplayName("No security values provided")
     fun noSecurityValuesProvided() {
         val requestSpec = RestAssured.given()
-        requestSpec.pathParam("userId", "wha_262laxjwhyaz8")
+        requestSpec.pathParam("userId", "aaa")
 
         val response = requestSpec.get("/users/{userId}")
         response.then().statusCode(401)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"unauthorized\",\"message\":\"API key required\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -59,13 +56,10 @@ class GetUserTest {
     fun invalidXAPIKeyAPIKeySecurity() {
         val requestSpec = RestAssured.given()
         requestSpec.header("X-API-Key", "some_really_invalid_api_key")
-        requestSpec.pathParam("userId", "wha_262laxjwhyaz8")
+        requestSpec.pathParam("userId", "aaa")
 
         val response = requestSpec.get("/users/{userId}")
         response.then().statusCode(401)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"unauthorized\",\"message\":\"API key required\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -73,13 +67,10 @@ class GetUserTest {
     fun invalidPathUserIdParameterInvalidPattern() {
         val requestSpec = RestAssured.given()
         requestSpec.header("X-API-Key", "test-api-key-123")
-        requestSpec.pathParam("userId", "AE.")
+        requestSpec.pathParam("userId", "A")
 
         val response = requestSpec.get("/users/{userId}")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
 }

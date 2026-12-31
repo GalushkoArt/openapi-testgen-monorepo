@@ -1,6 +1,7 @@
 package art.galushko.openapi.testgen.plugin
 
 import art.galushko.openapi.testgen.config.TestGenerationSettings
+import art.galushko.openapi.testgen.config.ResponseAssertion
 import art.galushko.openapi.testgen.model.error.ErrorMode
 import org.assertj.core.api.Assertions.assertThat
 import org.gradle.api.internal.project.DefaultProject
@@ -36,6 +37,7 @@ class TestGenerationSettingsExtensionTest {
         assertThat(extension.validSecurityValues.get()).isEmpty()
         assertThat(extension.errorMode.orNull).isNull()
         assertThat(extension.includeValidCase.orNull).isNull()
+        assertThat(extension.responseAssertion.orNull).isNull()
         assertThat(extension.maxErrors.orNull).isNull()
         assertThat(extension.exampleValues.get()).isEmpty()
     }
@@ -74,6 +76,8 @@ class TestGenerationSettingsExtensionTest {
         extension.includeValidCase.set(true)
 
         extension.maxErrors.set(50)
+
+        extension.responseAssertion.set(ResponseAssertion.EXACT)
 
         extension.exampleValues.putAll(
             mapOf(
@@ -122,7 +126,8 @@ class TestGenerationSettingsExtensionTest {
                 "date=DateProviderSettings(startDate=2025-01-01), " +
                 "dateTime=DateTimeProviderSettings(startDate=2025-01-01, timeSuffixTemplate=%sT00:00:00Z), " +
                 "plainString=PlainStringProviderSettings(validChars=abc123), " +
-                "fullExample=true))"
+                "fullExample=true, maxStringLength=10000, maxArrayItems=1000), " +
+                "responseAssertion=EXACT)"
         ).isEqualTo(
             parsedSettings.toString()
         )

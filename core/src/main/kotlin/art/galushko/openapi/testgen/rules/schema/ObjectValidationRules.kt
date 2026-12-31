@@ -1,5 +1,3 @@
-@file:Suppress("Filename", "MatchingDeclarationName")
-
 package art.galushko.openapi.testgen.rules.schema
 
 import art.galushko.openapi.testgen.example.openapi.SchemaTypeHelpers.isObject
@@ -9,6 +7,7 @@ import art.galushko.openapi.testgen.spi.RuleValue
 import art.galushko.openapi.testgen.spi.SimpleSchemaValidationRule
 import art.galushko.openapi.testgen.testdata.tryGetExample
 import art.galushko.openapi.testgen.util.remove
+import art.galushko.openapi.testgen.util.writableRequiredProperties
 import io.swagger.v3.oas.models.media.Schema
 
 /**
@@ -16,7 +15,8 @@ import io.swagger.v3.oas.models.media.Schema
  *
  * Inputs: object schema with `required` and `properties`, plus [TestGenerationContext].
  * Output: [RuleValue] sequence where each value omits a single required property; the description includes the property name.
- * Constraints: returns empty when schema is not an object or lacks required properties.
+ * Constraints: returns empty when schema is not an object or lacks required properties; `readOnly` required
+ * properties are skipped because they may legitimately be omitted from requests.
  * Determinism: deterministic for identical schema/context.
  * Settings: example generation follows `TestGenerationSettings.exampleValues`.
  */
@@ -25,10 +25,12 @@ internal class MissedRequiredObjectPropertiesSchemaValidationRule : SimpleSchema
     override fun apply(schema: Schema<*>, context: TestGenerationContext): Sequence<RuleValue> {
         val deref = tryGetSchemaFromRef(schema, context.openAPI)
         if (!isObject(deref) || deref.properties.isNullOrEmpty() || deref.required.isNullOrEmpty()) return emptySequence()
+        val writableRequired = writableRequiredProperties(deref, context.openAPI)
+        if (writableRequired.isEmpty()) return emptySequence()
         val exampleObject = tryGetExample(context, schema, deref) {
             context.schemaExampleValueGenerator.getExampleObject("object", schema, context.openAPI)
         }
-        return deref.required.asSequence().map { required: String ->
+        return writableRequired.asSequence().map { required: String ->
             RuleValue(getRuleName() + required, exampleObject.remove(required))
         }
     }
@@ -41,10 +43,7 @@ internal class MissedRequiredObjectPropertiesSchemaValidationRule : SimpleSchema
  * Output: [RuleValue] sequence where each value sets a single required non-nullable property to
  * `null`; the description includes the property name.
  * Constraints: returns empty when schema is not an object, lacks required properties, or all
- * required properties are nullable (`nullable: true` in 3.0, `"null"` in `type` for 3.1, or either
- * form declared by any `oneOf`/`anyOf`/`allOf` branch, resolved through `$ref`). A property whose
- * composition merely might accept `null` is skipped rather than risking a negative case that a
- * compliant server accepts.
+ * required properties are `readOnly` or accept `null` (see [NullAcceptance]).
  * Determinism: deterministic for identical schema/context.
  * Settings: example generation follows `TestGenerationSettings.exampleValues`.
  */
@@ -53,9 +52,10 @@ internal class NullForRequiredPropertySchemaValidationRule : SimpleSchemaValidat
     override fun apply(schema: Schema<*>, context: TestGenerationContext): Sequence<RuleValue> {
         val deref = tryGetSchemaFromRef(schema, context.openAPI)
         if (!isObject(deref) || deref.properties.isNullOrEmpty() || deref.required.isNullOrEmpty()) return emptySequence()
-        val nonNullableRequired = deref.required.filter { property ->
+        val nullAcceptance = NullAcceptance(context.openAPI)
+        val nonNullableRequired = writableRequiredProperties(deref, context.openAPI).filter { property ->
             val propertySchema = deref.properties[property]?.let { tryGetSchemaFromRef(it, context.openAPI) }
-            propertySchema != null && !isNullable(propertySchema, context)
+            propertySchema != null && !nullAcceptance.acceptsNull(propertySchema)
         }
         if (nonNullableRequired.isEmpty()) return emptySequence()
         val exampleObject = tryGetExample(context, schema, deref) {
@@ -66,17 +66,6 @@ internal class NullForRequiredPropertySchemaValidationRule : SimpleSchemaValidat
             withNull[property] = null
             RuleValue(getRuleName() + property, withNull)
         }
-    }
-
-    private fun isNullable(schema: Schema<*>, context: TestGenerationContext): Boolean =
-        isNullable(schema, context, HashSet())
-
-    private fun isNullable(schema: Schema<*>, context: TestGenerationContext, visited: MutableSet<Schema<*>>): Boolean {
-        if (!visited.add(schema)) return false
-        if (schema.nullable == true || schema.types?.contains("null") == true) return true
-        return sequenceOf(schema.oneOf, schema.anyOf, schema.allOf)
-            .flatMap { it.orEmpty() }
-            .any { branch -> isNullable(tryGetSchemaFromRef(branch, context.openAPI), context, visited) }
     }
 }
 

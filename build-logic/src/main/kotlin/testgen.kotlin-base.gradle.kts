@@ -38,18 +38,16 @@ kotlin {
     jvmToolchain {
         languageVersion = JavaLanguageVersion.of(21)
     }
+    // Keep published kotlin-stdlib floor aligned with apiVersion (Kotlin 2.2) so consumers on
+    // Kotlin 2.2/2.3 (e.g. users upgrading from 0.12.0) do not pull kotlin-stdlib 2.4+ metadata
+    // that older Kotlin compilers cannot read. Newer consumers resolve upward automatically.
+    coreLibrariesVersion = "2.2.21"
     explicitApiWarning()
 }
 
 dependencies {
     api(kotlin("stdlib"))
 }
-
-// warningsAsErrors support
-val warningsAsErrors: Provider<Boolean> =
-    providers.gradleProperty("warningsAsErrors")
-        .map(String::toBoolean)
-        .orElse(false)
 
 // Kotlin compile options
 tasks.withType<KotlinCompile>().configureEach {
@@ -105,7 +103,7 @@ dokka {
         if (!sourceBaseUrl.isNullOrBlank()) {
             sourceLink {
                 localDirectory.set(projectDir.resolve("src/main/kotlin"))
-                remoteUrl.set(uri("$sourceBaseUrl/tree/master/$dokkaModuleId/src/main/kotlin"))
+                remoteUrl.set(uri("$sourceBaseUrl/tree/main/$dokkaModuleId/src/main/kotlin"))
                 remoteLineSuffix.set("#L")
             }
         }

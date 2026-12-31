@@ -4,13 +4,14 @@
 #
 # Publishes the full artifact stack to Maven Local and then runs the plugin's TestKit-based
 # consumer compatibility tests, which consume the published artifacts like a real consumer:
-#   - a consumer project per Gradle version (default matrix: 8.5, 8.14.5, 9.6.1),
+#   - a consumer project per Gradle version (default matrix: 8.5, 8.14.9, 9.6.1, 9.9.4),
 #   - a consumer whose buildscript classpath requests an older Jackson (conflict resolves up),
-#   - a consumer that forces Jackson down to the version swagger-parser builds against.
+#   - a consumer that forces Jackson down to the version swagger-parser builds against,
+#   - a Kotlin 2.2 library consumer consuming the published core/model artifacts.
 #
 # Usage:
 #   scripts/compat-check.sh
-#   COMPAT_GRADLE_VERSIONS="8.5,9.6.1" scripts/compat-check.sh
+#   COMPAT_GRADLE_VERSIONS="8.5,9.9.4" scripts/compat-check.sh
 
 set -euo pipefail
 

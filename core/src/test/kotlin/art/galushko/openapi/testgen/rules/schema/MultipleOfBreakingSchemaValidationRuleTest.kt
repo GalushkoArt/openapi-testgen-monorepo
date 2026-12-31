@@ -23,26 +23,42 @@ import java.util.stream.Stream
 class MultipleOfBreakingSchemaValidationRuleTest : ValidationRuleTest() {
     private val rule = MultipleOfBreakingSchemaValidationRule()
 
+    @Suppress("LongMethod")
     fun schemaProvider(): Stream<Arguments> = Stream.of(
         Arguments.of(
-            "Integer schema with multipleOf",
+            "Integer schema with multipleOf (baseline 5, next non-multiple 6)",
             IntegerSchema().multipleOf(BigDecimal.valueOf(5)),
+            sequenceOf(BigDecimal.valueOf(6))
+        ),
+        Arguments.of(
+            "Integer schema with multipleOf and minimum below the first multiple (baseline 5, value 6)",
+            IntegerSchema().multipleOf(BigDecimal.valueOf(5)).minimum(BigDecimal.ONE),
+            sequenceOf(BigDecimal.valueOf(6))
+        ),
+        Arguments.of(
+            "Integer schema with multipleOf where only a lower non-multiple fits the bounds",
+            IntegerSchema().multipleOf(BigDecimal.valueOf(5)).minimum(BigDecimal.ONE).maximum(BigDecimal.valueOf(5)),
             sequenceOf(BigDecimal.valueOf(4))
         ),
         Arguments.of(
-            "Integer schema with multipleOf with minimum",
-            IntegerSchema().multipleOf(BigDecimal.valueOf(5)).minimum(BigDecimal.valueOf(5)),
-            sequenceOf(BigDecimal.valueOf(9))
+            "Integer schema with multipleOf where no non-multiple fits the bounds",
+            IntegerSchema().multipleOf(BigDecimal.valueOf(5)).minimum(BigDecimal.valueOf(5)).maximum(BigDecimal.valueOf(5)),
+            emptySequence<Any>()
         ),
         Arguments.of(
-            "Number schema with multipleOf",
+            "Integer schema with multipleOf 1 (every integer is a multiple)",
+            IntegerSchema().multipleOf(BigDecimal.ONE),
+            emptySequence<Any>()
+        ),
+        Arguments.of(
+            "Number schema with multipleOf (baseline 2.5 plus half a step)",
             NumberSchema().multipleOf(BigDecimal.valueOf(25, 1)),
-            sequenceOf(BigDecimal.valueOf(125, 2))
+            sequenceOf(BigDecimal("3.75"))
         ),
         Arguments.of(
             "Number schema with high precision multipleOf (scale=9)",
             NumberSchema().multipleOf(BigDecimal("0.000000001")),
-            sequenceOf(BigDecimal("0.0000000005"))
+            sequenceOf(BigDecimal("0.0000000015"))
         ),
         Arguments.of(
             "Number schema with very large minimum and multipleOf",
@@ -50,6 +66,21 @@ class MultipleOfBreakingSchemaValidationRuleTest : ValidationRuleTest() {
                 .minimum(BigDecimal("999999999999999999.99"))
                 .multipleOf(BigDecimal("0.01")),
             sequenceOf(BigDecimal("999999999999999999.995"))
+        ),
+        Arguments.of(
+            "Number schema whose bounds are closer to the baseline than half a step",
+            NumberSchema().minimum(BigDecimal.ZERO).maximum(BigDecimal.ONE).multipleOf(BigDecimal(3)),
+            sequenceOf(BigDecimal("0.5"))
+        ),
+        Arguments.of(
+            "Number schema whose only room is below the baseline",
+            NumberSchema().minimum(BigDecimal("2.5")).maximum(BigDecimal(3)).multipleOf(BigDecimal(3)),
+            sequenceOf(BigDecimal("2.75"))
+        ),
+        Arguments.of(
+            "Number schema whose bounds admit a single value",
+            NumberSchema().minimum(BigDecimal(3)).maximum(BigDecimal(3)).multipleOf(BigDecimal(3)),
+            emptySequence<Any>()
         ),
         Arguments.of("Integer schema without multipleOf", IntegerSchema(), emptySequence<Any>()),
         Arguments.of(

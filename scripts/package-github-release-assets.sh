@@ -180,14 +180,26 @@ write_jvm_launchers() {
 #!/usr/bin/env sh
 set -eu
 APP_HOME=\$(CDPATH= cd -- "\$(dirname -- "\$0")/.." && pwd)
-exec java -jar "\$APP_HOME/lib/$jar_name" "\$@"
+if [ "\${OPENAPI_TESTGEN_JVM_OPTS+x}" = "x" ]; then
+    # shellcheck disable=SC2086
+    exec java \$OPENAPI_TESTGEN_JVM_OPTS -jar "\$APP_HOME/lib/$jar_name" "\$@"
+else
+    exec java -XX:+IgnoreUnrecognizedVMOptions -XX:TieredStopAtLevel=1 -jar "\$APP_HOME/lib/$jar_name" "\$@"
+fi
 SCRIPT
     chmod +x "$dist_dir/bin/openapi-testgen"
 
     cat > "$dist_dir/bin/openapi-testgen.bat" <<SCRIPT
 @echo off
-set APP_HOME=%~dp0..
-java -jar "%APP_HOME%\\lib\\$jar_name" %*
+setlocal
+set "APP_HOME=%~dp0.."
+if defined OPENAPI_TESTGEN_JVM_OPTS (
+    set "JVM_OPTS=%OPENAPI_TESTGEN_JVM_OPTS%"
+) else (
+    set "JVM_OPTS=-XX:+IgnoreUnrecognizedVMOptions -XX:TieredStopAtLevel=1"
+)
+java %JVM_OPTS% -jar "%APP_HOME%\\lib\\$jar_name" %*
+exit /b %ERRORLEVEL%
 SCRIPT
 }
 

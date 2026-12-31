@@ -16,13 +16,22 @@ public class DateTimeValueProvider(
     public val timeSuffixTemplate: String = DEFAULT_TIME_SUFFIX_TEMPLATE,
     public val startDateString: String = DEFAULT_START_DATE_STRING
 ) : SchemaValueProvider {
+    private val startDate: LocalDate by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        LocalDate.parse(startDateString)
+    }
+
+    private val baselineValue: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        timeSuffixTemplate.format(startDate.format(DateTimeFormatter.ISO_LOCAL_DATE))
+    }
+
     override fun provide(schema: Schema<*>, variationIndex: Int): Any? {
-        if (!isString(schema) || schema.format != FormatConsts.DATE_TIME) {
+        if (schema.format != FormatConsts.DATE_TIME || !isString(schema)) {
             return null
         }
-        val date = LocalDate.parse(startDateString)
-            .plusDays(variationIndex.toLong())
-            .format(DateTimeFormatter.ISO_LOCAL_DATE)
+        if (variationIndex == 0) {
+            return baselineValue
+        }
+        val date = startDate.plusDays(variationIndex.toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
         return timeSuffixTemplate.format(date)
     }
 

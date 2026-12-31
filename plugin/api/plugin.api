@@ -48,6 +48,7 @@ public class art/galushko/openapi/testgen/plugin/TestGenerationSettingsExtension
 	public final fun getMaxTestCasesPerOperation ()Lorg/gradle/api/provider/Property;
 	public final fun getOverrideBasicTestData ()Lorg/gradle/api/provider/MapProperty;
 	public final fun getPatternGeneration ()Lorg/gradle/api/provider/MapProperty;
+	public final fun getResponseAssertion ()Lorg/gradle/api/provider/Property;
 	public final fun getValidSecurityValues ()Lorg/gradle/api/provider/MapProperty;
 }
 

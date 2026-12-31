@@ -5,7 +5,7 @@ plugins {
     id("java")
     id("org.springframework.boot") version "3.5.16"
     id("io.spring.dependency-management") version "1.1.7"
-    id("org.openapi.generator") version "7.23.0"
+    id("org.openapi.generator") version "7.29.0"
     id("art.galushko.openapi-test-generator")
 }
 
@@ -22,8 +22,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-validation")
 
-    implementation("org.openapitools:jackson-databind-nullable:0.2.10")
-    implementation("io.swagger.core.v3:swagger-annotations:2.2.52")
+    implementation("org.openapitools:jackson-databind-nullable:0.2.13")
+    implementation("io.swagger.core.v3:swagger-annotations:2.2.56")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("io.rest-assured:rest-assured:5.5.7")
@@ -60,9 +60,8 @@ openApiGenerate {
     )
 }
 
-sourceSets {
-    val main by getting
-    main.java.srcDir("${buildDir}/generated/openapi/src/main/java")
+sourceSets.named("main") {
+    java.srcDir(layout.buildDirectory.dir("generated/openapi/src/main/java"))
 }
 
 tasks.named("compileJava") { dependsOn(tasks.named("openApiGenerate")) }

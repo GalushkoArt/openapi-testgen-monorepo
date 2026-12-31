@@ -22,7 +22,7 @@ Usage:
 Options:
   --skip-gradle       Only validate metadata; do not run Gradle checks.
   --allow-dirty       Do not fail when the git working tree has changes.
-  --include-native    Also run :cli:testNative (requires GraalVM/native-image).
+  --include-native    Also run :cli:testNative and :cli:testDistributions (requires GraalVM/native-image).
   -h, --help          Show this help.
 USAGE
 }
@@ -112,7 +112,7 @@ GRADLE_TASKS=(
 )
 
 if [[ "$INCLUDE_NATIVE" == true ]]; then
-    GRADLE_TASKS+=(":cli:testNative")
+    GRADLE_TASKS+=(":cli:testNative" ":cli:testDistributions")
 fi
 
 cd "$PROJECT_ROOT"

@@ -96,6 +96,7 @@ internal object TestGeneratorConfigurer {
             maxSchemaDepth = testGenerationSettings.maxSchemaDepth,
             maxSchemaCombinations = testGenerationSettings.maxSchemaCombinations,
             includeValidCase = testGenerationSettings.includeValidCase,
+            responseAssertion = testGenerationSettings.responseAssertion,
         )
     }
 

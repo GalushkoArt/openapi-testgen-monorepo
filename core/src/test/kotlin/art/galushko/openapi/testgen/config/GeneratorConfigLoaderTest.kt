@@ -75,18 +75,22 @@ class GeneratorConfigLoaderTest {
         }
 
         @Test
-        @DisplayName("should ignore unknown properties")
-        fun shouldIgnoreUnknownProperties(@TempDir tempDir: Path) {
+        @DisplayName("should reject unknown properties")
+        fun shouldRejectUnknownProperties(@TempDir tempDir: Path) {
             val configFile = tempDir.resolve("config.yaml")
             val yamlContent = """
                 specFile: "openapi.yaml"
-                unknownProp: "should be ignored"
+                unknownProp: "typo"
             """.trimIndent()
 
             Files.writeString(configFile, yamlContent)
 
-            val config = GeneratorConfigLoader.load(configFile)
-            assertThat(config.specFile).isEqualTo("openapi.yaml")
+            assertThatThrownBy { GeneratorConfigLoader.load(configFile) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage(
+                    "Unknown property 'unknownProp' in config file $configFile. Known properties: " +
+                        "[alwaysWriteTests, generator, generatorOptions, logLevel, outputDir, parserSettings, specFile, testGenerationSettings]"
+                )
         }
     }
 }

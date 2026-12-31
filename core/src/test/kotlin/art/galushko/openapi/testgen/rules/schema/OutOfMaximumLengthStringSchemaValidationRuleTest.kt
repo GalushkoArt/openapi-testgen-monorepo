@@ -13,6 +13,9 @@ import io.swagger.v3.oas.models.media.Schema
 import io.swagger.v3.oas.models.media.StringSchema
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorFactory
+import art.galushko.openapi.testgen.example.config.ExampleValueSettings
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
@@ -36,6 +39,16 @@ class OutOfMaximumLengthStringSchemaValidationRuleTest : ValidationRuleTest() {
     fun outOfMaximumLengthStringApplyTest(scenario: String, schema: Schema<*>, expected: Sequence<Any>) {
         val result = step("Call apply") { rule.apply(schema, createTestContext(createBasicTestCase(), Operation(), OpenAPI())) }
         assertThat(result.toList()).`is`(ruleAppliedTo(rule, expected))
+    }
+
+    @Test
+    @DisplayName("Out Of Maximum Length String: skips the case when maxLength + 1 exceeds exampleValues.maxStringLength")
+    fun skipsUnrepresentableBoundary() {
+        val generator = SchemaExampleValueGeneratorFactory().create(ExampleValueSettings(maxStringLength = 5))
+        val context = createTestContext(createBasicTestCase(), Operation(), OpenAPI(), schemaExampleValueGenerator = generator)
+
+        assertThat(rule.apply(StringSchema().maxLength(5), context).toList()).isEmpty()
+        assertThat(rule.apply(StringSchema().maxLength(4), context).toList()).`is`(ruleAppliedTo(rule, sequenceOf("aaaaa")))
     }
 }
 

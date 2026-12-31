@@ -5,6 +5,7 @@ import art.galushko.openapi.testgen.config.ModuleSettingsExtractor
 import art.galushko.openapi.testgen.config.TestGenerationEngine
 import art.galushko.openapi.testgen.config.TestGenerationModule
 import art.galushko.openapi.testgen.config.TestGenerationSettings
+import art.galushko.openapi.testgen.config.TestGeneratorExecutionOptions
 import art.galushko.openapi.testgen.config.TestGeneratorExecutionOptionsFactory
 import art.galushko.openapi.testgen.config.TestGeneratorOverrides
 import art.galushko.openapi.testgen.pattern.support.PatternModuleSettingsExtractor
@@ -18,7 +19,8 @@ import art.galushko.openapi.testgen.pattern.value.PatternGenerationOptions
  * 2. Extract module settings (e.g., pattern generation options)
  * 3. Create modules with extracted settings
  * 4. Generate test report via [TestGenerationEngine]
- * 5. Write test artifacts if successful or `alwaysWriteTests` is enabled
+ * 5. Write test artifacts if successful or `alwaysWriteTests` is enabled (the result still
+ *    reports failure when errors exist)
  *
  * Use [Builder] for custom configuration or [withDefaults] for standard distribution setup.
  */
@@ -34,11 +36,12 @@ public class TestGenerationRunner private constructor(
      *
      * @param config declarative configuration from YAML file (may be null)
      * @param overrides environment-specific overrides from CLI/Gradle
-     * @return [TestGenerationResult.Success] if tests were generated successfully,
-     *         [TestGenerationResult.Failure] if generation failed
+     * @return [TestGenerationResult.Success] if tests were generated without errors,
+     *         [TestGenerationResult.Failure] if the report contains errors
      *
      * Artifacts are written only when generation succeeds, or when
-     * `alwaysWriteTests` is enabled in execution options.
+     * `alwaysWriteTests` is enabled in execution options. Forced writing does not
+     * turn the result into a success: the result stays a failure so CI exits non-zero.
      */
     public fun execute(
         config: GeneratorConfig?,
@@ -60,34 +63,32 @@ public class TestGenerationRunner private constructor(
         val formattedReport = reporter.formatReport(generationReport)
         reporter.logInfo(formattedReport)
 
-        val shouldWriteArtifacts = generationReport.errors.isEmpty() || executionOptions.alwaysWriteTests
+        val hasErrors = generationReport.errors.isNotEmpty()
+        val shouldWriteArtifacts = !hasErrors || executionOptions.alwaysWriteTests
+        val testsWritten = shouldWriteArtifacts && generationReport.successfulSuites.isNotEmpty()
         if (shouldWriteArtifacts) {
             artifactGenerator.generateTests(generationReport.successfulSuites)
-            reporter.logInfo("OpenAPI tests generated")
+            reporter.logInfo(if (testsWritten) "OpenAPI tests generated" else "No OpenAPI tests to write: no operation produced test cases")
         }
 
-        return if (shouldWriteArtifacts) {
-            TestGenerationResult.Success(
-                report = generationReport,
-                testsWritten = shouldWriteArtifacts,
-            )
-        } else {
-            val message = "Test Generation failed due to errors. " +
-                "Enable 'always write tests' to force writing tests anyway."
-            TestGenerationResult.Failure(
-                report = generationReport,
-                message = message,
-            )
+        if (!hasErrors) return TestGenerationResult.Success(generationReport, testsWritten)
+
+        val errorCount = generationReport.errors.size
+        val message = when {
+            testsWritten ->
+                "Test Generation finished with $errorCount error(s); artifacts were written because 'always write tests' is enabled."
+            shouldWriteArtifacts ->
+                "Test Generation finished with $errorCount error(s); no artifacts were written because no operation produced test cases."
+            else -> "Test Generation failed due to errors. Enable 'always write tests' to force writing tests anyway."
         }
+        return TestGenerationResult.Failure(generationReport, message, testsWritten)
     }
 
     /**
      * Factory interface for creating modules with resolved settings.
      */
     public fun interface ModuleFactory {
-        public fun createModules(
-            options: art.galushko.openapi.testgen.config.TestGeneratorExecutionOptions,
-        ): List<TestGenerationModule>
+        public fun createModules(options: TestGeneratorExecutionOptions): List<TestGenerationModule>
     }
 
     /**

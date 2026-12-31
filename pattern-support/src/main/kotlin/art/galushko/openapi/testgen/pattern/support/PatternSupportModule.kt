@@ -9,7 +9,7 @@ import art.galushko.openapi.testgen.pattern.value.PatternValueProvider
 import art.galushko.openapi.testgen.spi.SimpleSchemaValidationRule
 
 /**
- * Optional pattern support module backed by regexp-gen.
+ * Optional pattern support module providing regex-based value generation and validation rules.
  *
  * Contributes:
  * - Schema example provider id "pattern" that generates values matching `schema.pattern`
@@ -21,20 +21,23 @@ import art.galushko.openapi.testgen.spi.SimpleSchemaValidationRule
  * [art.galushko.openapi.testgen.config.TestGenerationEngine] to enable pattern-aware behavior.
  */
 public class PatternSupportModule(
-    patternGenerationOptions: PatternGenerationOptions = PatternGenerationOptions(),
+    private val patternGenerationOptions: PatternGenerationOptions = PatternGenerationOptions(),
 ) : TestGenerationModule {
+    private val sharedGenerator: PatternValueGenerator by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        PatternValueGenerator(patternGenerationOptions)
+    }
+
     override val id: String = "pattern-support"
-    private val generator = PatternValueGenerator(patternGenerationOptions)
 
     override fun schemaValueProviders(options: TestGeneratorExecutionOptions): Map<String, SchemaValueProvider> {
         return mapOf(
-            "pattern" to PatternValueProvider(generator),
+            "pattern" to PatternValueProvider(sharedGenerator),
         )
     }
 
     override fun extraSimpleSchemaRules(options: TestGeneratorExecutionOptions): List<SimpleSchemaValidationRule> {
         return listOf(
-            InvalidPatternSchemaValidationRule(generator),
+            InvalidPatternSchemaValidationRule(sharedGenerator),
         )
     }
 }

@@ -138,7 +138,7 @@ internal class BasicTestDataProviderConcurrencyTest {
         // Act & Assert - sampling a few defaults
         assertThat(provider.invalidEnumValue()).isEqualTo("invalid_enum1")
         assertThat(provider.invalidUuidValue()).isEqualTo("8e258b27-c787-49ef-9539-11461b251ffg")
-        assertThat(provider.invalidEmailValue()).isEqualTo("invalid.email@example")
+        assertThat(provider.invalidEmailValue()).isEqualTo("invalid.email.example.com")
         assertThat(provider.invalidApiKey()).isEqualTo("some_really_invalid_api_key")
         assertThat(provider.nonIntegerValue()).isEqualTo("1.5")
         assertThat(provider.outOfInt32RangeValue()).isEqualTo("2147483648")
@@ -157,7 +157,7 @@ internal class BasicTestDataProviderConcurrencyTest {
 
         // Act & Assert
         assertThat(provider.invalidEnumValue()).isEqualTo("custom_enum_only") // overridden
-        assertThat(provider.invalidEmailValue()).isEqualTo("invalid.email@example") // default
+        assertThat(provider.invalidEmailValue()).isEqualTo("invalid.email.example.com") // default
         assertThat(provider.invalidApiKey()).isEqualTo("some_really_invalid_api_key") // default
     }
 

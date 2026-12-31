@@ -251,4 +251,171 @@ class SecurityValueProviderTest {
         // Then: Returns HTTP value (not OAuth2 formatted string)
         Assertions.assertThat(result).isEqualTo("Bearer token123")
     }
+
+    @Test
+    @DisplayName("findMatchingStrictScopeSubsets should return configured canonical subsets in exact bitmask order")
+    fun findMatchingStrictScopeSubsetsShouldPreserveBitmaskOrderAndIgnoreNonCanonicalKeys() {
+        val provider = SecurityValueProvider(
+            mapOf(
+                "oauth[admin]" to "Bearer admin-token",
+                "oauth[read,write]" to "Bearer read-write-token",
+                "oauth[write,read]" to "Bearer non-canonical-order",
+                "oauth[read,read]" to "Bearer duplicate-scope",
+                "oauth[read]" to "Bearer read-token",
+                "oauth[write]" to "Bearer write-token",
+                "oauth[]" to "Bearer empty-token",
+                "oauth[admin,read,write]" to "Bearer full-token",
+                "oauth[unknown]" to "Bearer unknown-token",
+            )
+        )
+        val scheme = SecuritySchemeToScope(
+            name = "oauth",
+            scheme = SecurityScheme().type(SecurityScheme.Type.OAUTH2),
+            scopes = listOf("write", "read", "admin"),
+        )
+
+        val matched = provider.findMatchingStrictScopeSubsets(scheme, listOf("write", "read", "admin"))
+
+        Assertions.assertThat(matched).containsExactly(
+            emptyList(),
+            listOf("write"),
+            listOf("read"),
+            listOf("write", "read"),
+            listOf("admin"),
+        )
+    }
+
+    @Test
+    @DisplayName("findMatchingStrictScopeSubsets should ignore non-canonical key when canonical key is absent")
+    fun findMatchingStrictScopeSubsetsShouldIgnoreNonCanonicalKeyOnly() {
+        val provider = SecurityValueProvider(mapOf("oauth[write,read]" to "Bearer wrong-order"))
+        val scheme = SecuritySchemeToScope(
+            name = "oauth",
+            scheme = SecurityScheme().type(SecurityScheme.Type.OAUTH2),
+            scopes = listOf("write", "read", "admin"),
+        )
+
+        val matched = provider.findMatchingStrictScopeSubsets(scheme, listOf("write", "read", "admin"))
+
+        Assertions.assertThat(matched).isEmpty()
+    }
+
+    @Test
+    @DisplayName("findMatchingStrictScopeSubsets should handle 183 scopes in ascending BigInteger bitmask order")
+    fun findMatchingStrictScopeSubsetsShouldScaleBeyondLongBitmask() {
+        val requiredScopes = (0 until 183).map { index -> "scope_%03d".format(index) }
+        val provider = SecurityValueProvider(
+            mapOf(
+                "oauth[scope_182]" to "Bearer last-scope",
+                "oauth[]" to "Bearer empty-scope",
+                "oauth[scope_000,scope_182]" to "Bearer first-and-last",
+                "oauth[scope_000]" to "Bearer first-scope",
+            )
+        )
+        val scheme = SecuritySchemeToScope(
+            name = "oauth",
+            scheme = SecurityScheme().type(SecurityScheme.Type.OAUTH2),
+            scopes = requiredScopes,
+        )
+
+        val matched = provider.findMatchingStrictScopeSubsets(scheme, requiredScopes)
+
+        Assertions.assertThat(matched).containsExactly(
+            emptyList(),
+            listOf("scope_000"),
+            listOf("scope_182"),
+            listOf("scope_000", "scope_182"),
+        )
+    }
+
+    @Test
+    @DisplayName("findMatchingStrictScopeSubsets should handle comma-containing scope names safely")
+    fun findMatchingStrictScopeSubsetsShouldHandleCommaContainingScopeNames() {
+        val requiredScopes = listOf("a,b", "c", "d")
+        val provider = SecurityValueProvider(
+            mapOf(
+                "oauth[]" to "Bearer empty",
+                "oauth[a,b]" to "Bearer ab",
+                "oauth[a]" to "Bearer partial-a",
+                "oauth[c,a,b]" to "Bearer non-canonical",
+                "oauth[a,b,c]" to "Bearer ab-c",
+                "oauth[a,b,c,d]" to "Bearer full",
+            )
+        )
+        val scheme = SecuritySchemeToScope(
+            name = "oauth",
+            scheme = SecurityScheme().type(SecurityScheme.Type.OAUTH2),
+            scopes = requiredScopes,
+        )
+
+        val matched = provider.findMatchingStrictScopeSubsets(scheme, requiredScopes)
+
+        Assertions.assertThat(matched).containsExactly(
+            emptyList(),
+            listOf("a,b"),
+            listOf("a,b", "c"),
+        )
+    }
+
+    @Test
+    @DisplayName("findMatchingStrictScopeSubsets should ignore a key that matches overlapping scope names")
+    fun findMatchingStrictScopeSubsetsShouldIgnoreAmbiguousCommaKeys() {
+        val requiredScopes = listOf("a", "a,b", "c")
+        val provider = SecurityValueProvider(
+            mapOf(
+                "oauth[a,b]" to "Bearer ambiguous",
+                "oauth[a,c]" to "Bearer a-c",
+            )
+        )
+        val scheme = SecuritySchemeToScope(
+            name = "oauth",
+            scheme = SecurityScheme().type(SecurityScheme.Type.OAUTH2),
+            scopes = requiredScopes,
+        )
+
+        val matched = provider.findMatchingStrictScopeSubsets(scheme, requiredScopes)
+
+        Assertions.assertThat(matched).containsExactly(listOf("a", "c"))
+    }
+
+    @Test
+    @DisplayName("findMatchingStrictScopeSubsets should support brackets in scheme names and scope names")
+    fun findMatchingStrictScopeSubsetsShouldSupportBracketsInNames() {
+        val provider = SecurityValueProvider(
+            mapOf(
+                "auth[v1][]" to "Bearer empty",
+                "auth[v1][items[0]]" to "Bearer item0",
+            )
+        )
+        val scheme = SecuritySchemeToScope(
+            name = "auth[v1]",
+            scheme = SecurityScheme().type(SecurityScheme.Type.OAUTH2),
+            scopes = listOf("items[0]", "items[1]"),
+        )
+
+        val matched = provider.findMatchingStrictScopeSubsets(scheme, listOf("items[0]", "items[1]"))
+
+        Assertions.assertThat(matched).containsExactly(
+            emptyList(),
+            listOf("items[0]"),
+        )
+    }
+
+    @Test
+    @DisplayName("scopedKey and credential lookup should deduplicate repeated scopes canonically")
+    fun scopedKeyShouldDeduplicateScopesCanonically() {
+        Assertions.assertThat(SecurityValueProvider.scopedKey("oauth", listOf("read", "read", "write")))
+            .isEqualTo("oauth[read,write]")
+
+        val provider = SecurityValueProvider(mapOf("oauth[read,write]" to "Bearer canonical-token"))
+        val requirement = SecuritySchemeToScope(
+            name = "oauth",
+            scheme = SecurityScheme().type(SecurityScheme.Type.OAUTH2),
+            scopes = listOf("read", "read", "write"),
+        )
+
+        Assertions.assertThat(provider.hasScopedCredential(requirement)).isTrue()
+        Assertions.assertThat(provider.getAuthorizationSchemaValue(listOf(requirement)))
+            .isEqualTo("Bearer canonical-token")
+    }
 }

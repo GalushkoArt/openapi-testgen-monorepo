@@ -48,26 +48,33 @@ internal class MissedRequiredParameterTestProvider : TestCaseProvider<Parameter>
     public fun getTestcaseWithInvalidValue(context: TestGenerationContext, parameter: Parameter): TestCase {
         val validCase = context.validCase
         val expectedResponse = context.responseExampleExtractor.extractExpectedResponseExampleWithMediaType(context, BAD_REQUEST_CODE)
-        val common = validCase.copy(
-            rule = MissedRequiredParameterTestProvider::class.java.name,
-            expectedStatusCode = BAD_REQUEST_CODE,
-            expectedBody = expectedResponse.body,
-            responseBodyMediaType = expectedResponse.mediaType,
-        )
+        val ruleName = MissedRequiredParameterTestProvider::class.java.name
         return when (parameter) {
-            is QueryParameter -> common.copy(
+            is QueryParameter -> validCase.copy(
                 name = "Missed Required Query Parameter ${parameter.name}",
-                queryParams = validCase.queryParams.remove(parameter.name)
+                rule = ruleName,
+                queryParams = validCase.queryParams.remove(parameter.name),
+                expectedStatusCode = BAD_REQUEST_CODE,
+                expectedBody = expectedResponse.body,
+                responseBodyMediaType = expectedResponse.mediaType,
             )
 
-            is HeaderParameter -> common.copy(
+            is HeaderParameter -> validCase.copy(
                 name = "Missed Required Header Parameter ${parameter.name}",
-                headers = validCase.headers.remove(parameter.name, true)
+                rule = ruleName,
+                headers = validCase.headers.remove(parameter.name, true),
+                expectedStatusCode = BAD_REQUEST_CODE,
+                expectedBody = expectedResponse.body,
+                responseBodyMediaType = expectedResponse.mediaType,
             )
 
-            is CookieParameter -> common.copy(
+            is CookieParameter -> validCase.copy(
                 name = "Missed Required Cookie Parameter ${parameter.name}",
-                cookie = validCase.cookie.remove(parameter.name)
+                rule = ruleName,
+                cookie = validCase.cookie.remove(parameter.name),
+                expectedStatusCode = BAD_REQUEST_CODE,
+                expectedBody = expectedResponse.body,
+                responseBodyMediaType = expectedResponse.mediaType,
             )
 
             else -> throw UnsupportedParameterType(parameter)
@@ -77,7 +84,7 @@ internal class MissedRequiredParameterTestProvider : TestCaseProvider<Parameter>
     override fun provideTestCases(
         spec: Parameter,
         context: TestGenerationContext,
-    ): Outcome<List<TestCase>> = runProviderSafely(this, buildParameterContext(context, spec)) {
+    ): Outcome<List<TestCase>> = runProviderSafely(this, { buildParameterContext(context, spec) }) {
         processSpec(spec, context)
     }
 

@@ -2,6 +2,7 @@ package art.galushko.openapi.testgen.generation
 
 import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGenerator
 import art.galushko.openapi.testgen.example.openapi.SchemaMerger
+import art.galushko.openapi.testgen.example.response.ExtractedResponseExample
 import art.galushko.openapi.testgen.example.response.ResponseExampleExtractor
 import art.galushko.openapi.testgen.example.util.CombinationBudget
 import art.galushko.openapi.testgen.model.TestCase
@@ -95,6 +96,7 @@ internal class DefaultTestGenerationContext(
     private val visitedSchemaInstances: IdentitySchemaSet = IdentitySchemaSet.empty(),
     override val depth: Int = 0,
     override val schemaPath: List<String> = emptyList(),
+    internal val operationResponseCache: OperationResponseCache = OperationResponseCache(),
 ) : TestGenerationContext {
 
     override fun checkSkip(schema: Schema<*>): SkipReason? {
@@ -130,11 +132,49 @@ internal class DefaultTestGenerationContext(
             visitedSchemaInstances = visitedSchemaInstances + schema,
             depth = newDepth,
             schemaPath = schemaPath + name,
+            operationResponseCache = operationResponseCache,
         )
     }
 
     override fun toString(): String =
         "DefaultTestGenerationContext(depth=$depth, path=$schemaPath, refs=$visitedSchemaRefs, instances=${visitedSchemaInstances.size})"
+}
+
+/**
+ * Operation-scoped memoization cache for [ResponseExampleExtractor] lookups.
+ *
+ * Shared by reference across descendant [DefaultTestGenerationContext] instances for a single
+ * operation and discarded once suite generation finishes. Only caches completed extractions;
+ * exceptions are never stored.
+ */
+internal class OperationResponseCache {
+    private val unnamedByStatus = HashMap<Int, ExtractedResponseExample>(INITIAL_CAPACITY)
+    private var namedByStatusAndName: HashMap<NamedResponseKey, ExtractedResponseExample>? = null
+
+    fun getOrExtract(
+        extractor: ResponseExampleExtractor,
+        operation: Operation,
+        openAPI: OpenAPI,
+        statusCode: Int,
+        exampleName: String?,
+    ): ExtractedResponseExample {
+        if (exampleName.isNullOrBlank()) {
+            return unnamedByStatus.getOrPut(statusCode) {
+                extractor.extractExpectedResponseExampleWithMediaType(operation, openAPI, statusCode, null)
+            }
+        }
+        val namedMap = namedByStatusAndName
+            ?: HashMap<NamedResponseKey, ExtractedResponseExample>(INITIAL_CAPACITY).also { namedByStatusAndName = it }
+        return namedMap.getOrPut(NamedResponseKey(statusCode, exampleName)) {
+            extractor.extractExpectedResponseExampleWithMediaType(operation, openAPI, statusCode, exampleName)
+        }
+    }
+
+    private data class NamedResponseKey(val statusCode: Int, val exampleName: String)
+
+    private companion object {
+        private const val INITIAL_CAPACITY = 4
+    }
 }
 
 internal class IdentitySchemaSet private constructor(

@@ -51,9 +51,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(401)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"unauthorized\",\"message\":\"API key required\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -67,9 +64,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(401)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"unauthorized\",\"message\":\"API key required\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -84,9 +78,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -98,9 +89,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -114,9 +102,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -130,9 +115,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -146,9 +128,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -162,9 +141,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -178,9 +154,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -194,9 +167,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -210,9 +180,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -226,9 +193,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -242,9 +206,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -258,9 +219,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -274,9 +232,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -290,9 +245,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -306,9 +258,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -322,9 +271,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
     @Test
@@ -338,9 +284,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedBody(expectedBodyJson, responseBody)
     }
 
 }

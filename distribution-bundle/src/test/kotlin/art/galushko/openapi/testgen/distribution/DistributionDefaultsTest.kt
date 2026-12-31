@@ -5,6 +5,7 @@ import art.galushko.openapi.testgen.pattern.support.PatternModuleSettingsExtract
 import art.galushko.openapi.testgen.pattern.support.PatternSupportModule
 import art.galushko.openapi.testgen.pattern.value.PatternGenerationOptions
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -84,6 +85,19 @@ class DistributionDefaultsTest {
             val settings = DistributionDefaults.settings()
 
             assertThat(settings.exampleValues.providers).isNotEmpty()
+        }
+
+        @Test
+        @DisplayName("should return immutable default collections that reject Java mutation")
+        @Suppress("UNCHECKED_CAST")
+        fun shouldReturnUnmodifiableDefaultCollections() {
+            val extractors = DistributionDefaults.extractors() as MutableList<Any>
+            assertThatThrownBy { extractors.clear() }
+                .isInstanceOf(UnsupportedOperationException::class.java)
+
+            val providers = DistributionDefaults.settings().exampleValues.providers as MutableList<String>
+            assertThatThrownBy { providers.remove("pattern") }
+                .isInstanceOf(UnsupportedOperationException::class.java)
         }
     }
 }

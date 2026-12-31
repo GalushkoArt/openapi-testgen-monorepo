@@ -1,74 +1,14 @@
 ---
-description: The pattern-value module generates string values from OpenAPI schema regex patterns using the Cornutum regexp-gen library. It implements the SchemaValueProvider SPI from example-value and has no dependency on core.
+description: Standalone OpenAPI regex value module built on the deregex library, implementing SchemaValueProvider without a core dependency.
 ---
 
 # Module: `pattern-value`
 
-`pattern-value` generates string values that match (or deliberately do not match) ECMA-262 regular expression patterns declared in OpenAPI string schemas. It is a **standalone** module with no dependency on `core`.
+`pattern-value` generates deterministic matching and HTTP-transport-safe non-matching strings for OpenAPI ECMA-262 `pattern` schemas. It has no dependency on `core`.
 
-Most users do not interact with this module directly --- it is wired automatically through `pattern-support` and `distribution-bundle`. Direct use is appropriate when you need regex-based value generation outside of the test-generation pipeline.
+It depends on `example-value` (for the `SchemaValueProvider` SPI) and the [deregex](https://github.com/GalushkoArt/deregex) library, and is used by `pattern-support` (wired automatically by `distribution-bundle`).
 
-## Depends on
-
-- `example-value` (for the `SchemaValueProvider` SPI)
-
-## Used by
-
-- `pattern-support` (registers the provider and the `InvalidPattern` rule in the core engine)
-
-## Public API
-
-The module exposes three public classes.
-
-### PatternValueGenerator
-
-The central class. It wraps the [Cornutum regexp-gen](https://github.com/cornutum/regexp-gen) library (v3.0.0) and provides two operations:
-
-| Method | Purpose |
-|--------|---------|
-| `generateValidValue(pattern, minLength?, maxLength?, variationIndex)` | Returns a string that **matches** the pattern within the given length bounds, or `null` on failure |
-| `generateInvalidValue(pattern, minLength?, maxLength?)` | Returns a string that does **not** match the pattern, or `null` when the pattern accepts all strings |
-
-Both methods return `null` (rather than throwing) when generation is impossible and log a warning via SLF4J.
-
-**Determinism.** Valid-value generation uses `variationIndex` as the random seed, so the same inputs always produce the same output. Invalid-value generation uses a fixed seed.
-
-**Length negotiation.** When a schema declares `minLength` / `maxLength` alongside a `pattern`, the generator reconciles the constraints:
-
-- The effective minimum is the greater of the pattern's intrinsic minimum and the schema `minLength`, falling back to `PatternGenerationOptions.defaultMinLength`.
-- The effective maximum is the lesser of the pattern's intrinsic maximum and the schema `maxLength`.
-- If the effective minimum exceeds the effective maximum, generation returns `null`.
-
-### PatternValueProvider
-
-Implements `SchemaValueProvider` from `example-value`. It delegates to `PatternValueGenerator` and activates only for string schemas that have a non-null `pattern` property.
-
-```kotlin
-val provider = PatternValueProvider()          // uses default generator
-val value = provider.provide(stringSchema, 0)  // returns String? matching the pattern
-```
-
-### PatternGenerationOptions
-
-An immutable `data class` controlling generator behavior.
-
-| Property | Type | Default | Description |
-|----------|------|---------|-------------|
-| `defaultMinLength` | `Int` | `3` | Fallback minimum length when neither the schema nor the pattern specifies one |
-| `spaceChars` | `String` | `" \t\f\n\r\u00a0"` | Characters that match `\s`; also affects `\S` |
-| `anyPrintableChars` | `String?` | `null` | Characters that match `.` (dot); `null` uses the library default (Latin-1 printable) |
-
-Validation rules:
-
-- `defaultMinLength` must be non-negative.
-- `spaceChars` must not be empty.
-- `anyPrintableChars`, if non-null, must not be empty.
-
-`PatternGenerationOptions.fromMap(map)` parses options from an untyped `Map<String, Any?>`, which is the format used by YAML config and the Gradle plugin DSL (the `testGenerationSettings.patternGeneration` block). See [Distribution settings](../reference/distribution-settings.md#testgenerationsettingspatterngeneration) for the YAML reference.
-
-## Standalone usage
-
-Add the dependency directly (no `core` or `distribution-bundle` required):
+## Installation
 
 ```kotlin
 dependencies {
@@ -76,65 +16,59 @@ dependencies {
 }
 ```
 
-Generate values programmatically:
+## Public API
+
+### `PatternValueGenerator`
+
+Wraps `Deregex` in `RegexDialect.ECMA_262` mode with a thread-safe weighted LRU compilation cache separated by match mode (`FULL` for valid values, `SUBSTRING` for invalid witnesses and padded valid values). Both methods return `null` and log a warning when generation is impossible.
+
+| Method | Behavior |
+|---|---|
+| `generateValidValue(pattern, minLength?, maxLength?, variationIndex)` | Returns a deterministic full-match string in shortlex order within explicit length bounds. When no full match fits, pads an unanchored pattern (`^https?://` with `minLength` 10 gives `https://aa`). |
+| `generateInvalidValue(pattern, minLength?, maxLength?)` | Returns a deterministic, HTTP-transport-safe non-matching witness. |
+
+Length bounds cap at `65_536` UTF-16 code units. When `minLength` is omitted, valid generation prefers lengths at or above `defaultMinLength`, falling back to shorter strings and `""`. Invalid witnesses prefer visible ASCII that headers, cookies, and path segments all carry unchanged, then printable Latin-1 strings without control characters, line separators, edge whitespace, or URI dot segments, when bounds allow.
+
+### `PatternValueProvider`
+
+Implements `SchemaValueProvider` for string schemas with a non-null `pattern` property.
+
+### `PatternGenerationOptions`
+
+| Property | Type | Default | Constraint |
+|---|---|---|---|
+| `defaultMinLength` | `Int` | `3` | Must be `>= 0`. |
+| `spaceChars` | `String` | `" \t\f\n\r\u00a0"` | Must be non-empty; defines `\s` and `\S`. |
+| `anyPrintableChars` | `String?` | `null` | Non-empty when set; `null` uses `CharUniverse.LATIN_1_PRINTABLE`. |
+
+`PatternGenerationOptions.fromMap(map)` parses the YAML/Gradle `testGenerationSettings.patternGeneration` block.
+
+## Standalone usage
 
 ```kotlin
-val generator = PatternValueGenerator(
-    PatternGenerationOptions(defaultMinLength = 5)
-)
+val generator = PatternValueGenerator(PatternGenerationOptions(defaultMinLength = 5))
+val valid = generator.generateValidValue("^[A-Z]{2}\\d{4}$", null, null, 0) // "AA0000"
+val invalid = generator.generateInvalidValue("^[A-Z]{3}$", null, null)     // "aaa"
 
-// Valid value matching the pattern
-val valid = generator.generateValidValue("^[A-Z]{2}\\d{4}$", null, null, 0)
-// valid == "SX7531"  (deterministic for seed 0)
-
-// Invalid value that does NOT match the pattern
-val invalid = generator.generateInvalidValue("^[A-Z]{3}$", null, null)
-```
-
-Or use the SPI adapter:
-
-```kotlin
 val provider = PatternValueProvider(generator)
 val value = provider.provide(schema, variationIndex = 0)
 ```
 
-## Library limitations
+## Limitations
 
-The underlying regexp-gen library does not support every regex feature:
+<a id="library-limitations"></a>
 
-- **Negative lookahead / lookbehind** (`(?!...)`, `(?<!...)`)
-- **Word boundary assertions** (`\b`, `\B`)
-- **Backreferences**
-- **Catch-all patterns** (`.*`) --- cannot produce a non-matching string
+Returns `null` and logs a warning for backreferences (`\1`, `\k<name>`), atomic groups, possessive quantifiers, unpinned or nested multi-character lookarounds, universal patterns (`.*`, `[\s\S]*`) with no transport-safe non-matching witness, lengths above `65_536` UTF-16 code units, or automaton state/work budget overruns.
 
-When these are encountered, the generator returns `null` and logs a warning.
-
-## Integration with the test-generation pipeline
-
-When using `distribution-bundle` (CLI or Gradle plugin), pattern generation is enabled automatically:
-
-1. `DistributionDefaults` inserts the `pattern` provider id before `plain-string` in the example-value provider order.
-2. `PatternSupportModule` creates a `PatternValueProvider` (for valid example values) and an `InvalidPatternSchemaValidationRule` (for negative test cases).
-3. `PatternModuleSettingsExtractor` reads the `patternGeneration` block from `testGenerationSettings`.
-
-You do not need to add `pattern-value` as a direct dependency when using `distribution-bundle`, `cli`, or the Gradle plugin.
-
-## Testing
+## Testing and API reference
 
 ```bash
-./gradlew :pattern-value:test
-./gradlew :pattern-value:check   # includes detekt + coverage (90% minimum)
+./gradlew :pattern-value:check   # tests, detekt, apiCheck, 90% coverage
 ```
-
-## API reference
 
 - Dokka API reference: [`docs/api/pattern-value/index.html`](../api/pattern-value/index.html)
 
 ## Related docs
 
-- Concepts: [Example value generation](../concepts/architecture.md#example-value-generation)
-- Reference: [Distribution settings -- patternGeneration](../reference/distribution-settings.md#testgenerationsettingspatterngeneration)
-- Reference: [SPI -- SchemaValueProvider](../reference/spi.md#schemavalueprovider)
-- Reference: [Rules catalog](../reference/catalogs/rules-catalog.md) (for `InvalidPatternSchemaValidationRule`)
-- Modules: [Pattern support](index.md#pattern-support)
-- Modules: [Module catalog](index.md)
+- [Pattern-support module](pattern-support.md)
+- [Rules catalog](../reference/catalogs/rules-catalog.md#pattern-module-rules)

@@ -136,9 +136,18 @@ function runJar(jarPath) {
     process.exit(1);
   }
 
-  const result = spawnSync("java", ["-jar", jarPath, ...getCliArgs()], {
-    stdio: "inherit",
-  });
+  const defaultJvmOpts = ["-XX:+IgnoreUnrecognizedVMOptions", "-XX:TieredStopAtLevel=1"];
+  const jvmOpts = process.env.OPENAPI_TESTGEN_JVM_OPTS !== undefined
+    ? process.env.OPENAPI_TESTGEN_JVM_OPTS.trim().split(/\s+/).filter(Boolean)
+    : defaultJvmOpts;
+
+  const result = spawnSync(
+    "java",
+    [...jvmOpts, "-jar", jarPath, ...getCliArgs()],
+    {
+      stdio: "inherit",
+    }
+  );
 
   process.exit(result.status ?? 1);
 }

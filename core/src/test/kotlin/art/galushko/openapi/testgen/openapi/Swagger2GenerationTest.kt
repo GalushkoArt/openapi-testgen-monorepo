@@ -92,7 +92,7 @@ class Swagger2GenerationTest {
                 "Incorrect Request Body: Missed Required Object Properties age",
                 "Incorrect Request Body: Null For Required Property age",
             )
-            softly.assertThat(validCase.pathParams).containsEntry("ownerId", "aaaa")
+            softly.assertThat(validCase.pathParams).containsEntry("ownerId", "aaa")
             softly.assertThat(validCase.requestBodyMediaType).isEqualTo("application/json")
             softly.assertThat(validCase.expectedStatusCode).isEqualTo(201)
             softly.assertThat(validCase.expectedBody).isEqualTo(

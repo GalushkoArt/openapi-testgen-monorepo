@@ -4,6 +4,7 @@ import art.galushko.openapi.testgen.example.config.ExampleValueSettings;
 import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGenerator;
 import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorFactory;
 import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorOptions;
+import art.galushko.openapi.testgen.example.openapi.ExampleValueNormalizer;
 import art.galushko.openapi.testgen.example.openapi.SchemaMerger;
 import art.galushko.openapi.testgen.example.openapi.SchemaTypeHelpers;
 import art.galushko.openapi.testgen.example.response.ResponseExampleExtractor;
@@ -14,6 +15,7 @@ import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.DateSchema;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
@@ -23,6 +25,9 @@ import io.swagger.v3.oas.models.responses.ApiResponses;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -48,7 +53,20 @@ class JavaInteropUsageTest {
                 true,
                 false,
                 true,
-                true
+                true,
+                true,
+                SchemaExampleValueGeneratorOptions.DEFAULT_MAX_STRING_LENGTH,
+                SchemaExampleValueGeneratorOptions.DEFAULT_MAX_ARRAY_ITEMS
+        ));
+        assertThat(SchemaExampleValueGeneratorOptions.RESPONSE_DEFAULTS).isEqualTo(new SchemaExampleValueGeneratorOptions(
+                SchemaExampleValueGeneratorOptions.DEFAULT_MAX_EXAMPLE_DEPTH,
+                true,
+                false,
+                true,
+                false,
+                true,
+                SchemaExampleValueGeneratorOptions.DEFAULT_MAX_STRING_LENGTH,
+                SchemaExampleValueGeneratorOptions.DEFAULT_MAX_ARRAY_ITEMS
         ));
     }
 
@@ -118,5 +136,17 @@ class JavaInteropUsageTest {
 
         assertThat(SchemaTypeHelpers.resolveSchemaRef(null, new OpenAPI())).isNull();
         assertThat(SchemaTypeHelpers.resolveSchemaRef(schema, null)).isSameAs(schema);
+    }
+
+    @Test
+    @DisplayName("ExampleValueNormalizer exposes static 1-arg and 2-arg overloads to Java")
+    void exampleValueNormalizerStaticOverloadsWorkFromJava() {
+        OffsetDateTime timestamp = OffsetDateTime.parse("2023-12-25T10:15:00Z");
+        Date utcDate = Date.from(Instant.parse("2023-12-25T00:00:00Z"));
+
+        assertThat(ExampleValueNormalizer.normalize(null)).isNull();
+        assertThat(ExampleValueNormalizer.normalize(timestamp)).isEqualTo("2023-12-25T10:15:00Z");
+        assertThat(ExampleValueNormalizer.normalize(utcDate, new DateSchema())).isEqualTo("2023-12-25");
+        assertThat(ExampleValueNormalizer.normalize(new byte[]{1, 2})).isEqualTo("AQI=");
     }
 }

@@ -1,75 +1,46 @@
 ---
-description: Supported OpenAPI and Swagger specification versions, normalization behavior, and known compatibility limits for generation.
+description: Supported OpenAPI 3.0, OpenAPI 3.1, and Swagger 2.0 specification versions, Swagger 2.0 normalization mapping, and generation limits.
 ---
 
 # Supported specifications
 
-This page describes which input specification versions the CLI, Gradle plugin, and core engine accept. All supported inputs are parsed into
-`io.swagger.v3.oas.models.OpenAPI` before generation, so providers, rules, and generators use the same model shape.
+All supported inputs parse into `io.swagger.v3.oas.models.OpenAPI`, so providers, rules, and generators share one model.
 
 ## Version support
 
-| Input version | Status                          | Notes                                                                                                                                  |
-|---------------|---------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| OpenAPI 3.0.x | Supported                       | Parsed directly by `swagger-parser-v3` and used as the generator's native model.                                                       |
-| OpenAPI 3.1.x | Supported best-effort           | Parsed by the configured `swagger-parser-v3` version. Generation covers the schema features supported by the core providers and rules. |
-| Swagger 2.0   | Supported through normalization | Parsed with the Swagger 2.0 converter, normalized to an OpenAPI 3 model, then generated through the same pipeline as OpenAPI 3 specs.  |
-| Swagger 1.x   | Unsupported                     | Files with `swagger` values other than `"2.0"` fail before generation with an unsupported-version error.                               |
+The parser detects the version from the spec's top-level `openapi` or `swagger` field with no extra flag.
 
-### Declare the spec version the parser detects
-
-The version is detected from the spec's top-level version field. Any of these headers is accepted as-is — no flag or setting selects the version:
-
-```yaml
-# OpenAPI 3.0.x
-openapi: 3.0.3
-
-# OpenAPI 3.1.x
-openapi: 3.1.0
-
-# Swagger 2.0 (normalized to an OpenAPI 3 model before generation)
-swagger: "2.0"
-```
+| Input version | Status | Notes |
+|---|---|---|
+| OpenAPI 3.0.x | Supported | Parsed directly by `swagger-parser-v3`. |
+| OpenAPI 3.1.x | Supported best-effort | Parsed by `swagger-parser-v3`; covers features supported by core rules. |
+| Swagger 2.0 | Supported via normalization | Converted to an OpenAPI 3 model before entering the standard pipeline. |
+| Swagger 1.x | Unsupported | Fails before generation with an unsupported-version error. |
 
 ## Swagger 2.0 normalization
 
-Swagger 2.0 support is an input compatibility layer. The public CLI, Gradle plugin, and core generator APIs still take one `specFile` and still operate on
-OpenAPI 3 model classes internally.
-
-The adapter covers:
-
-| Swagger 2.0 input                                                  | Normalized OpenAPI 3 shape                                                                                 |
-|--------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|
-| `host`, `basePath`, `schemes`                                      | `servers`                                                                                                  |
-| `paths` operations                                                 | `paths` operations                                                                                         |
-| Path-level parameters                                              | Merged into each operation's parameter list unless an operation overrides the same `in`/`name` pair        |
-| Query, path, and header parameters                                 | OpenAPI 3 parameter models, including deterministic style/explode values for converted collection formats  |
-| `body` parameters                                                  | `requestBody.content`                                                                                      |
-| `formData` parameters                                              | `application/x-www-form-urlencoded` or `multipart/form-data` request bodies                                |
-| `consumes` / `produces`                                            | Request and response content media types, with operation-level values taking precedence over global values |
-| `definitions`                                                      | `components.schemas` with OpenAPI 3 `$ref` targets                                                         |
-| Reusable parameters, responses, examples, and security definitions | `components` maps                                                                                          |
-| `securityDefinitions` for `apiKey`, `basic`, and `oauth2`          | OpenAPI 3 security schemes                                                                                 |
-| `x-*` vendor extensions                                            | Preserved on the normalized model; generation ignores them unless a provider or custom rule uses them      |
+| Swagger 2.0 construct | Normalized OpenAPI 3 target |
+|---|---|
+| `host`, `basePath`, `schemes` | `servers` |
+| `paths` operations and path-level parameters | `paths` operations with merged parameters (operation overrides same `in`/`name`) |
+| Query, path, and header parameters | OpenAPI 3 parameters with deterministic `style` and `explode` |
+| `body` parameters | `requestBody.content` |
+| `formData` parameters | `application/x-www-form-urlencoded` or `multipart/form-data` request bodies |
+| `consumes` and `produces` | Request and response media types (operation values override global values) |
+| `definitions` and reusable components | `components.schemas` and `components` maps with OpenAPI 3 `$ref` targets |
+| `securityDefinitions` (`apiKey`, `basic`, `oauth2`) | `components.securitySchemes` |
+| `x-*` vendor extensions | Preserved on the model; ignored unless a custom rule reads them |
 
 ## Generation limits
 
-- Generation targets operations under `paths`. OpenAPI 3 `webhooks` are parsed but not generated into suites.
-- Swagger 2.0 `multipart/form-data` request bodies are parsed and preserved, but multipart media types are not generated by the built-in request-body providers.
-  They are logged as unsupported media types.
-- Swagger 2.0 `file` upload schemas are not converted into upload payload values by the built-in generators.
-- Unsupported request body media types are skipped. Built-in request-body generation supports JSON, `text/json`, JWT, XML, YAML,
-  `application/x-www-form-urlencoded`, and `+json` / `+jwt` / `+xml` suffixes.
-- Swagger 2.0 parser settings use the same SnakeYAML parser settings as OpenAPI 3 input.
-- Swagger 2.0 specs are processed as single documents: `$ref`s pointing at other files or URLs are
-  not resolved on the conversion path and their constraints are dropped from generated suites.
-  Bundle multi-file Swagger 2.0 specs into one document first. OpenAPI 3 input resolves external
-  `$ref`s normally.
+- Generation targets operations under `paths`. OpenAPI 3 `webhooks` are parsed and skipped.
+- Swagger 2.0 `multipart/form-data` request bodies and `file` upload schemas are parsed, but built-in request-body providers skip multipart media types with a warning. When a required request body defines only multipart media types, baseline valid-case generation fails for that operation.
+- Built-in request-body generation supports JSON, `text/json`, JWT, XML, YAML, `application/x-www-form-urlencoded`, and `+json`, `+jwt`, and `+xml` suffixes.
+- Swagger 2.0 shares the same SnakeYAML `parserSettings` limits as OpenAPI 3.
+- Swagger 2.0 specs must be single documents; external file or URL `$ref` targets are not resolved on the Swagger 2.0 path (bundle first). OpenAPI 3 resolves external `$ref` targets normally.
 
 ## Related docs
 
-- [Getting started](../getting-started/index.md)
-- [Installation](../getting-started/installation.md)
-- [Distribution settings](distribution-settings.md)
-- [CLI reference](cli.md)
-- [Gradle plugin reference](gradle-plugin.md)
+- [Distribution settings](distribution-settings.md#parsersettings)
+- [Schema composition](../concepts/schema-composition.md#limitations)
+- [Troubleshooting](../how-to/troubleshooting.md)

@@ -37,8 +37,8 @@ package art.galushko.openapi.testgen.model.error
  * - Represents a hard limit that should stop processing immediately
  * - May occur deep in recursive schema traversal
  * - Caught and converted to [Outcome.Failure] at provider boundaries by `runProviderSafely`
- * - Some budget checks (for example, test case count per operation) can occur outside providers
- *   and may propagate unless explicitly handled by callers
+ * - The per-operation test case budget is checked outside providers and converted to
+ *   [Outcome.Failure] by the test suite generator, so it never escapes an operation
  *
  * ### [IllegalStateException] / [IllegalArgumentException]:
  * - Programming errors (missing required configuration)
@@ -54,7 +54,7 @@ package art.galushko.openapi.testgen.model.error
  * │  TestSuiteGenerator                                     │
  * │  - Receives Outcome<List<TestCase>> from providers      │
  * │  - Aggregates results using mergeTestCaseOutcomes       │
- * │  - May throw BudgetExceededException for test case limit│
+ * │  - Converts test case budget overruns to Outcome.Failure│
  * └─────────────────────────────────────────────────────────┘
  *                           │
  *                           ▼

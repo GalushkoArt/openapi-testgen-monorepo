@@ -2,11 +2,14 @@ package art.galushko.openapi.testgen.example.response
 
 import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGenerator
 import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorOptions
+import art.galushko.openapi.testgen.example.openapi.ExampleValueNormalizer
 import art.galushko.openapi.testgen.example.openapi.SchemaTypeHelpers.resolveExampleRef
 import art.galushko.openapi.testgen.example.openapi.SchemaTypeHelpers.resolveResponseByStatus
+import art.galushko.openapi.testgen.example.openapi.SchemaTypeHelpers.resolveSchemaRef
 import art.galushko.openapi.testgen.example.util.MediaTypePrioritizer
 import io.swagger.v3.oas.models.OpenAPI
 import io.swagger.v3.oas.models.Operation
+import io.swagger.v3.oas.models.examples.Example
 import io.swagger.v3.oas.models.media.Content
 import io.swagger.v3.oas.models.media.MediaType
 import io.swagger.v3.oas.models.media.Schema
@@ -47,11 +50,10 @@ public class ResponseExampleExtractor(
     /**
      * Creates an extractor whose fallback bodies are derived by [schemaExampleValueGenerator].
      *
-     * Note: this constructor applies [SchemaExampleValueGeneratorOptions.RESPONSE_DEFAULTS] for the
-     * include/fallback flags (`includeOptionalExampleProperties=true`, `includeWriteOnly=false`,
-     * `useSchemaExampleFallback=true`); only `maxExampleDepth` and `fullExample` are taken from the
-     * generator's configured options. Use the [ResponseBodyGenerator] constructor to keep full control
-     * over generation options.
+     * Note: responses always use the include/fallback flags of [SchemaExampleValueGeneratorOptions.RESPONSE_DEFAULTS]
+     * (`includeOptionalExampleProperties=true`, `includeWriteOnly=false`, `includeReadOnly=true`,
+     * `useSchemaExampleFallback=true`); all other options are taken from the generator. Use the
+     * [ResponseBodyGenerator] constructor to keep full control over generation options.
      *
      * @param schemaExampleValueGenerator generator for deriving fallback examples from schemas
      */
@@ -61,7 +63,7 @@ public class ResponseExampleExtractor(
                 name = FALLBACK_GENERATION_NAME,
                 schema = schema,
                 openAPI = openAPI,
-                options = schemaExampleValueGenerator.responseOptions(),
+                options = schemaExampleValueGenerator.responseOptions,
             )
         },
     )
@@ -125,8 +127,8 @@ public class ResponseExampleExtractor(
         statusCode: Int,
         exampleName: String?,
     ): ExtractedResponseExample {
-        val resp = resolveResponseByStatus(operation, openAPI, statusCode) ?: return ExtractedResponseExample(body = null, mediaType = null)
-        val content = resp.content ?: return ExtractedResponseExample(body = null, mediaType = null)
+        val resp = resolveResponseByStatus(operation, openAPI, statusCode) ?: return EMPTY_RESULT
+        val content = resp.content ?: return EMPTY_RESULT
         val orderedMediaTypes = MediaTypePrioritizer.orderedMediaTypeKeys(content)
 
         if (!exampleName.isNullOrBlank()) {
@@ -138,24 +140,29 @@ public class ResponseExampleExtractor(
     }
 
     private fun extractFromMediaTypes(content: Content, orderedMediaTypes: List<String>, openAPI: OpenAPI): ExtractedResponseExample {
-        val mediaTypes = orderedMediaTypes.mapNotNull { key -> content[key]?.let { key to it } }
+        var structuredKey: String? = null
+        var structuredSchema: Schema<*>? = null
 
-        val explicitExample = mediaTypes
-            .firstNotNullOfOrNull { (mediaTypeName, mediaType) ->
-                extractExampleFromMediaType(mediaType, openAPI)?.let { ExtractedResponseExample(it, mediaTypeName) }
+        for (mediaTypeName in orderedMediaTypes) {
+            val mediaType = content[mediaTypeName] ?: continue
+            val explicit = extractExampleFromMediaType(mediaType, openAPI)
+            if (explicit != null) {
+                return ExtractedResponseExample(explicit, mediaTypeName)
             }
-        if (explicitExample != null) return explicitExample
-
-        val structuredSchema = mediaTypes.firstOrNull { (key, mediaType) ->
-            mediaType.schema != null && MediaTypePrioritizer.isExpectedStructuredSchema(key)
+            if (structuredSchema == null && mediaType.schema != null && MediaTypePrioritizer.isExpectedStructuredSchema(mediaTypeName)) {
+                structuredKey = mediaTypeName
+                structuredSchema = mediaType.schema
+            }
         }
+
         if (structuredSchema != null) {
-            val fallbackBody = safeResponseExampleValue(structuredSchema.second.schema, openAPI)
+            val fallbackBody = safeResponseExampleValue(structuredSchema, openAPI)
             if (fallbackBody != null) {
-                return ExtractedResponseExample(body = fallbackBody, mediaType = structuredSchema.first)
+                return ExtractedResponseExample(body = fallbackBody, mediaType = structuredKey)
             }
         }
-        return ExtractedResponseExample(body = null, mediaType = orderedMediaTypes.firstOrNull())
+        val firstMediaType = orderedMediaTypes.firstOrNull()
+        return if (firstMediaType == null) EMPTY_RESULT else ExtractedResponseExample(body = null, mediaType = firstMediaType)
     }
 
     private fun findNamedExample(
@@ -164,36 +171,48 @@ public class ResponseExampleExtractor(
         openAPI: OpenAPI,
         exampleName: String,
     ): ExtractedResponseExample? {
-        val namedExamplesByMediaType = orderedMediaTypes.mapNotNull { mediaTypeName ->
-            content[mediaTypeName]?.examples?.get(exampleName)?.let { mediaTypeName to it }
-        }
-        if (namedExamplesByMediaType.isEmpty()) return null
-
-        val resolved = namedExamplesByMediaType.firstNotNullOfOrNull { (mediaTypeName, example) ->
-            extractExampleValue(resolveExampleRef(example, openAPI))?.let { value ->
-                ExtractedResponseExample(body = value, mediaType = mediaTypeName)
+        var foundAny = false
+        for (mediaTypeName in orderedMediaTypes) {
+            val mediaType = content[mediaTypeName]
+            val example = mediaType?.examples?.get(exampleName) ?: continue
+            foundAny = true
+            val resolvedSchema = resolveSchemaRef(mediaType.schema, openAPI)
+            val value = extractExampleValue(resolveExampleRef(example, openAPI), resolvedSchema)
+            if (value != null) {
+                return ExtractedResponseExample(body = value, mediaType = mediaTypeName)
             }
         }
-        if (resolved == null) {
+        if (foundAny) {
             log.debug("Named example '{}' found but has no usable value; falling back to default selection", exampleName)
         }
-        return resolved
+        return null
     }
 
     private fun extractExampleFromMediaType(mediaType: MediaType, openAPI: OpenAPI): Any? {
-        mediaType.example?.let { return it }
+        val resolvedSchema = resolveSchemaRef(mediaType.schema, openAPI)
+        ExampleValueNormalizer.normalize(mediaType.example, resolvedSchema)?.let { return it }
 
         val examples = mediaType.examples ?: return null
         if (examples.isEmpty()) return null
-
-        return examples.toSortedMap().values.firstNotNullOfOrNull { ex ->
-            extractExampleValue(resolveExampleRef(ex, openAPI))
+        if (examples.size == 1) {
+            val single: Example? = examples.values.firstOrNull()
+            return single?.let { extractExampleValue(resolveExampleRef(it, openAPI), resolvedSchema) }
         }
+
+        return examples.entries
+            .sortedBy { it.key }
+            .firstNotNullOfOrNull { entry ->
+                val ex: Example? = entry.value
+                ex?.let { extractExampleValue(resolveExampleRef(it, openAPI), resolvedSchema) }
+            }
     }
 
-    private fun extractExampleValue(example: io.swagger.v3.oas.models.examples.Example?): Any? {
+    private fun extractExampleValue(
+        example: io.swagger.v3.oas.models.examples.Example?,
+        schema: Schema<*>?,
+    ): Any? {
         if (example == null) return null
-        example.value?.let { return it }
+        ExampleValueNormalizer.normalize(example.value, schema)?.let { return it }
         if (example.externalValue != null) {
             log.debug("Skipping externalValue example (not supported): {}", example.externalValue)
         }
@@ -203,7 +222,8 @@ public class ResponseExampleExtractor(
     private fun safeResponseExampleValue(schema: Schema<*>?, openAPI: OpenAPI): Any? {
         if (schema == null) return null
         return try {
-            responseBodyGenerator.generate(schema, openAPI)
+            val resolvedSchema = resolveSchemaRef(schema, openAPI)
+            ExampleValueNormalizer.normalize(responseBodyGenerator.generate(schema, openAPI), resolvedSchema)
         } catch (e: IllegalStateException) {
             // Expected: schema-related issues (missing properties, invalid structure)
             log.debug("Failed to derive response example from schema: {}", e.message)
@@ -217,5 +237,6 @@ public class ResponseExampleExtractor(
 
     private companion object {
         private const val FALLBACK_GENERATION_NAME = "response"
+        private val EMPTY_RESULT = ExtractedResponseExample(body = null, mediaType = null)
     }
 }

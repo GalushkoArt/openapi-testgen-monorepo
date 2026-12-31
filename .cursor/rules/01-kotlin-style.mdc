@@ -37,7 +37,7 @@ Follow these rules when writing or editing Kotlin code:
   - Use SLF4J with parameterized messages. Do not build strings via concatenation in logs.
 
 - Tests
-  - Use JUnit 5. Keep tests deterministic and focused; name tests by behavior.
+  - Use JUnit 6. Keep tests deterministic and focused; name tests by behavior.
   - Avoid network and file I/O in unit tests unless explicitly controlled under `core/src/test/resources`.
 
 - Comments

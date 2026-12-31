@@ -147,4 +147,16 @@ class AllSecurityMissedAuthValidationRuleTest {
             )
         )
     }
+
+    @Test
+    @DisplayName("decide should return false when an empty requirement allows anonymous access")
+    @Description("security: [{apiKey}, {}] means credentials are optional, so a request without them must not expect 401")
+    fun decideShouldReturnFalseWhenAnonymousAllowed() {
+        val openAPI = openAPIWithApiKeyScheme(API_KEY_SCHEME_NAME, SecurityScheme.In.HEADER)
+        val operation = Operation().security(listOf(SecurityRequirement().addList(API_KEY_SCHEME_NAME), SecurityRequirement()))
+
+        val result = step("Call decide") { rule.decide(createTestContext(createBasicTestCase(), operation, openAPI)) }
+
+        assertThat(result).isFalse()
+    }
 }

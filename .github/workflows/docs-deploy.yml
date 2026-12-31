@@ -1,7 +1,8 @@
 name: Docs Deploy
 
-# Builds the MkDocs site (with Dokka API docs and sitemap) and deploys it to GitHub Pages.
-# The custom domain (docs.galushko.art) is configured in the repository Pages settings.
+# Builds the MkDocs site (with Dokka API docs and sitemap) and deploys it as an isolated
+# Cloudflare Worker with Static Assets on docs.galushko.art/openapi-test-generator*.
+# Only the deploy job, which runs no Gradle or Python code, can read the Cloudflare secrets.
 
 on:
   workflow_dispatch:
@@ -10,8 +11,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: docs-deploy
@@ -21,30 +20,52 @@ jobs:
   build:
     name: Build docs site
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # git-revision-date-localized needs full history for correct page dates.
           fetch-depth: 0
-      - uses: actions/setup-java@v5
+          persist-credentials: false
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v5
-      - run: chmod +x ./gradlew
-      - name: Build site (strict) with Dokka and sitemap
-        run: ./gradlew docsFullBuild
-      - uses: actions/upload-pages-artifact@v3
+      - uses: gradle/actions/setup-gradle@v6
         with:
-          path: build/docs-site
+          cache-provider: basic
+      - run: chmod +x ./gradlew
+      - name: Build site (strict) with Dokka, sitemap, and Cloudflare layout
+        run: ./gradlew docsFullBuild
+      - uses: actions/upload-artifact@v7
+        with:
+          name: docs-public
+          path: build/docs-public/
+          retention-days: 1
+          if-no-files-found: error
 
   deploy:
-    name: Deploy to GitHub Pages
+    name: Deploy to Cloudflare Workers Static Assets
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      name: docs
+      url: https://docs.galushko.art/openapi-test-generator/
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      # Only wrangler.jsonc is needed from the repository.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: docs-public
+          path: build/docs-public
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Deploy the site
+        run: npx --yes wrangler@4.177.0 deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -1,18 +1,16 @@
 package art.galushko.openapi.testgen.generator.writer
 
-/**
- * Options for the TestSuite JSON/YAML generator.
- */
+/** Options of the `test-suite-writer` generator, described in `docs/how-to/generators.md`. */
 internal data class TestSuiteWriterOptions(
     val outputFileName: String,
-    val writeMode: WriteMode = WriteMode.MERGE,
-    val preventOverwriteSuites: Boolean = false,
-    val preventOverwriteCases: Boolean = true,
-    val protectedTestCaseFields: Set<String> = emptySet(),
-    val format: OutputFormat = OutputFormat.JSON,
-    val indent: String = "    ",
-    val outputMode: OutputMode = OutputMode.SINGLE_FILE,
-    val fileNamePrefix: String = "",
+    val writeMode: WriteMode,
+    val preventOverwriteSuites: Boolean,
+    val preventOverwriteCases: Boolean,
+    val protectedTestCaseFields: Set<String>,
+    val format: OutputFormat,
+    val indent: String,
+    val outputMode: OutputMode,
+    val fileNamePrefix: String,
 )
 
 internal enum class WriteMode {
@@ -25,21 +23,15 @@ internal enum class OutputFormat {
     YAML,
 }
 
-/**
- * Output mode for test suite files.
- */
 internal enum class OutputMode {
-    /** Aggregate all suites into a single file (keyed by operationName). */
+    /** All suites in one file, a map of operation names to suites. */
     SINGLE_FILE,
 
-    /** Write one file per suite (prefix + operationName + extension). */
+    /** One file per suite, named after its operation. */
     MULTIPLE_FILES,
 }
 
-/**
- * Valid field names for [TestSuiteWriterOptions.protectedTestCaseFields].
- * These correspond to fields in [art.galushko.openapi.testgen.model.TestCase].
- */
+/** Fields of [art.galushko.openapi.testgen.model.TestCase] that [TestSuiteWriterOptions.protectedTestCaseFields] can name. */
 internal val VALID_TEST_CASE_FIELDS: Set<String> = setOf(
     "name",
     "method",
@@ -56,75 +48,89 @@ internal val VALID_TEST_CASE_FIELDS: Set<String> = setOf(
     "needToComplete",
     "expectedStatusCode",
     "rule",
+    "expectedBodyKind",
 )
 
-@Suppress("ThrowsCount", "CyclomaticComplexMethod")
+/** Option keys understood by the `test-suite-writer` generator; any other key is rejected. */
+internal val KNOWN_WRITER_OPTIONS: Set<String> = setOf(
+    "outputFileName",
+    "writeMode",
+    "preventOverwriteSuites",
+    "preventOverwriteCases",
+    "protectedTestCaseFields",
+    "format",
+    "indent",
+    "outputMode",
+    "fileNamePrefix",
+)
+
 internal fun transformAndValidateWriterOptions(map: Map<String, Any?>): TestSuiteWriterOptions {
-    val outputMode = when (val m = map["outputMode"]) {
-        is OutputMode -> m
-        is String? -> m?.let { runCatching { OutputMode.valueOf(it.uppercase()) }.getOrElse { OutputMode.SINGLE_FILE } }
-            ?: OutputMode.SINGLE_FILE
-        else -> OutputMode.SINGLE_FILE
+    val unknownOptions = map.keys - KNOWN_WRITER_OPTIONS
+    require(unknownOptions.isEmpty()) {
+        "Unknown generatorOptions for test-suite-writer: ${unknownOptions.sorted()}. Known options: ${KNOWN_WRITER_OPTIONS.sorted()}"
     }
 
-    val outputFileName = map["outputFileName"] as? String
-    if (outputMode == OutputMode.SINGLE_FILE) {
-        require(!outputFileName.isNullOrBlank()) {
-            "generatorOptions['outputFileName'] is required for SINGLE_FILE mode but was not provided."
-        }
+    val outputMode = map.enumOption("outputMode", default = OutputMode.SINGLE_FILE)
+    val outputFileName = map.stringOption("outputFileName", default = "")
+    require(outputMode != OutputMode.SINGLE_FILE || outputFileName.isNotBlank()) {
+        "generatorOptions['outputFileName'] is required for SINGLE_FILE mode but was not provided."
     }
-
-    val writeMode = when (val modeValue = map["writeMode"]) {
-        is WriteMode -> modeValue
-        is String? -> modeValue?.let { runCatching { WriteMode.valueOf(it) }.getOrElse { WriteMode.MERGE } } ?: WriteMode.MERGE
-        else -> throw IllegalArgumentException("Invalid 'writeMode' option: '$modeValue'. Expected enum name or string.")
-    }
-
-    val preventOverwriteSuites = when (val v = map["preventOverwriteSuites"]) {
-        is Boolean -> v
-        is String? -> v?.toBooleanStrictOrNull() ?: false
-        else -> throw IllegalArgumentException("Invalid 'preventOverwriteSuites' option: '$v'. Expected boolean or string.")
-    }
-
-    val preventOverwriteCases = when (val v = map["preventOverwriteCases"]) {
-        is Boolean -> v
-        is String? -> v?.toBooleanStrictOrNull() ?: true
-        else -> throw IllegalArgumentException("Invalid 'preventOverwriteCases' option: '$v'. Expected boolean or string.")
-    }
-
-    val protectedTestCaseFields: Set<String> = when (val raw = map["protectedTestCaseFields"]) {
-        is Collection<*> -> raw.filterIsInstance<String>().flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        is String? -> raw?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
-        else -> throw IllegalArgumentException("Invalid 'protectedTestCaseFields' option: '$raw'. Expected list or comma-separated string.")
-    }
-
-    val invalidFields = protectedTestCaseFields - VALID_TEST_CASE_FIELDS
-    if (invalidFields.isNotEmpty()) {
-        throw IllegalArgumentException(
-            "Invalid field name(s) in 'protectedTestCaseFields': ${invalidFields.sorted()}. " +
-                "Valid fields are: ${VALID_TEST_CASE_FIELDS.sorted()}."
-        )
-    }
-
-    val format = when (val f = map["format"]) {
-        is OutputFormat -> f
-        is String? -> f?.let { runCatching { OutputFormat.valueOf(it.uppercase()) } }?.getOrElse { OutputFormat.JSON } ?: OutputFormat.JSON
-        else -> OutputFormat.JSON
-    }
-
-    val indent = map["indent"] as? String ?: "    "
-
-    val fileNamePrefix = map["fileNamePrefix"] as? String ?: ""
 
     return TestSuiteWriterOptions(
-        outputFileName = outputFileName ?: "",
-        writeMode = writeMode,
-        preventOverwriteSuites = preventOverwriteSuites,
-        preventOverwriteCases = preventOverwriteCases,
-        protectedTestCaseFields = protectedTestCaseFields,
-        format = format,
-        indent = indent,
         outputMode = outputMode,
-        fileNamePrefix = fileNamePrefix,
+        outputFileName = outputFileName,
+        writeMode = map.enumOption("writeMode", default = WriteMode.MERGE),
+        preventOverwriteSuites = map.booleanOption("preventOverwriteSuites", default = false),
+        preventOverwriteCases = map.booleanOption("preventOverwriteCases", default = true),
+        protectedTestCaseFields = map.testCaseFieldsOption("protectedTestCaseFields"),
+        format = map.enumOption("format", default = OutputFormat.JSON),
+        indent = map.indentOption("indent", default = "    "),
+        fileNamePrefix = map.stringOption("fileNamePrefix", default = ""),
     )
+}
+
+private inline fun <reified E : Enum<E>> Map<String, Any?>.enumOption(option: String, default: E): E = when (val raw = this[option]) {
+    null -> default
+    is E -> raw
+    is String -> requireNotNull(enumValues<E>().firstOrNull { it.name.equals(raw, ignoreCase = true) }) {
+        "Invalid '$option' option: '$raw'. Supported values: ${enumValues<E>().joinToString { it.name }}"
+    }
+    else -> throw IllegalArgumentException("Invalid '$option' option: '$raw'. Expected enum name or string.")
+}
+
+private fun Map<String, Any?>.booleanOption(option: String, default: Boolean): Boolean = when (val raw = this[option]) {
+    null -> default
+    is Boolean -> raw
+    is String -> requireNotNull(raw.toBooleanStrictOrNull()) { "Invalid '$option' option: '$raw'. Supported values: true, false" }
+    else -> throw IllegalArgumentException("Invalid '$option' option: '$raw'. Expected boolean or string.")
+}
+
+private fun Map<String, Any?>.stringOption(option: String, default: String): String = when (val raw = this[option]) {
+    null -> default
+    is String -> raw
+    else -> throw IllegalArgumentException("Invalid '$option' option: '$raw'. Expected string.")
+}
+
+private fun Map<String, Any?>.indentOption(option: String, default: String): String {
+    val indent = stringOption(option, default)
+    require(indent.all { it == ' ' || it == '\t' }) { "Invalid '$option' option: '$indent'. Expected spaces or tabs." }
+    return indent
+}
+
+private fun Map<String, Any?>.testCaseFieldsOption(option: String): Set<String> {
+    val names = when (val raw = this[option]) {
+        null -> emptyList()
+        is String -> listOf(raw)
+        is Collection<*> -> raw.map { name ->
+            requireNotNull(name as? String) { "Invalid '$option' option: '$raw'. Expected list of strings or comma-separated string." }
+        }
+        else -> throw IllegalArgumentException("Invalid '$option' option: '$raw'. Expected list or comma-separated string.")
+    }
+    val fields = names.flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    val invalidFields = fields - VALID_TEST_CASE_FIELDS
+    require(invalidFields.isEmpty()) {
+        "Invalid field name(s) in '$option': ${invalidFields.sorted()}. Valid fields are: ${VALID_TEST_CASE_FIELDS.sorted()}."
+    }
+    return fields
 }

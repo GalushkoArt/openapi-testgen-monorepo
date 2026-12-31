@@ -1,108 +1,53 @@
 ---
-description: Publish CLI packages to npm including the main JAR-based package and platform-specific native binaries. Covers build scripts, version management, and CI integration.
+description: Build, verify, and publish @openapi-testgen/cli and platform-specific native npm packages from release-candidate tarballs or local builds.
 ---
 
-# npm Publishing
+# npm publishing
 
-This guide covers publishing CLI packages to npm.
+The CLI publishes five packages under `@openapi-testgen`. Native platform packages are `optionalDependencies` of `@openapi-testgen/cli` and must be published before the main package.
 
-## Prerequisites
+| Package | Contents | Platform constraints |
+|---|---|---|
+| `@openapi-testgen/cli` | Wrapper script and bundled fat JAR (~15 MB compressed) | `node >= 18.0.0` |
+| `@openapi-testgen/cli-linux-x64` | Statically linked native Linux x64 binary | `os: ["linux"]`, `cpu: ["x64"]` (no `libc` restriction) |
+| `@openapi-testgen/cli-linux-arm64` | Native Linux ARM64 binary | `os: ["linux"]`, `cpu: ["arm64"]`, `libc: ["glibc"]` |
+| `@openapi-testgen/cli-darwin-arm64` | Native macOS Apple Silicon binary | `os: ["darwin"]`, `cpu: ["arm64"]` |
+| `@openapi-testgen/cli-win32-x64` | Native Windows x64 binary | `os: ["win32"]`, `cpu: ["x64"]` |
 
-- npm account with access to `@openapi-testgen` organization
-- npm authentication configured (`npm login`)
-- Release preflight passing (`./scripts/release-preflight.sh <version>`)
-- `jq` installed for JSON manipulation
+## Publish from Release Candidate tarballs (recommended)
 
-## Package Structure
+Use **Manual Release Publication** with target `npm` for standard releases (see [Publishing artifacts](publishing.md#release-checklist)).
 
-The CLI is published as multiple npm packages:
-
-| Package                             | Description                        | Size  |
-|-------------------------------------|------------------------------------|-------|
-| `@openapi-testgen/cli`              | Main package with JAR and launcher | ~15MB |
-| `@openapi-testgen/cli-linux-x64`    | Native Linux binary                | ~25MB |
-| `@openapi-testgen/cli-linux-arm64`  | Native Linux ARM64 binary          | ~25MB |
-| `@openapi-testgen/cli-darwin-arm64` | Native macOS binary                | ~25MB |
-| `@openapi-testgen/cli-win32-x64`    | Native Windows binary              | ~25MB |
-
-The main package includes optional dependencies for native packages. npm automatically installs the correct native package based on the user's platform.
-
-## Building Packages
-
-### Main CLI Package (JAR-based)
+For local recovery, download and extract `npm-tarballs-<version>` from the **Release Candidate** workflow:
 
 ```bash
-# Build fat JAR and prepare npm package
-./npm/scripts/build-packages.sh
-
-# Output: cli/build/npm/cli/
+VERSION="0.13.0"
+./scripts/publish-npm-tarballs.sh "$VERSION" --tarball-dir ./npm-tarballs --dry-run
+./scripts/publish-npm-tarballs.sh "$VERSION" --tarball-dir ./npm-tarballs --yes
 ```
 
-### Native Packages (requires native binaries)
+The script enforces native-first ordering and prints a dry-run plan unless `--yes` is passed.
 
-Native packages are usually built by the manual release-candidate workflow. To build one platform locally, stage the native binary into the same artifact layout used by the workflow:
+## Build packages locally
+
+Versions come from `openapi-testgen` in `gradle/libs.versions.toml` (or pass `"$VERSION"` explicitly to `build-packages.sh`).
 
 ```bash
-# Build and test fat jar and native binary (requires GraalVM 21)
-./gradlew :cli:testDistributions
+VERSION="0.13.0"
 
-# Example for local Linux x64. Use native-linux-arm64, native-darwin-arm64,
-# or native-win32-x64 for other platforms.
+# Build the fat JAR first, then prepare the main npm package
+./gradlew :cli:shadowJar
+./npm/scripts/build-packages.sh "$VERSION"
+
+# Optional: build and stage a local native binary (example: Linux x64).
+# Static Linux x64 release binaries require a GraalVM musl toolchain plus -Pstatic-linux.
+./gradlew :cli:testDistributions -Pstatic-linux
 mkdir -p cli/build/native-artifacts/native-linux-x64
 cp cli/build/native/nativeCompile/openapi-testgen cli/build/native-artifacts/native-linux-x64/
+NATIVE_DIR="cli/build/native-artifacts" FAT_JAR_DIR="./cli/build/libs" ./npm/scripts/build-packages.sh "$VERSION"
 
-# Prepare npm packages from staged artifacts
-NATIVE_DIR="cli/build/native-artifacts" FAT_JAR_DIR="./cli/build/libs" ./npm/scripts/build-packages.sh <version>
-
-# Output: cli/build/npm/cli-linux-x64/, cli/build/npm/cli-linux-arm64/, cli/build/npm/cli-darwin-arm64/, etc.
-```
-
-### From release-candidate artifacts
-
-Run the manual **Release Candidate** workflow from GitHub Actions and download `npm-tarballs-<version>`.
-
-```bash
-# Extract the workflow artifact to ./tarballs/
-
-# Validate without publishing
-./scripts/publish-npm-tarballs.sh <version> --tarball-dir ./tarballs --dry-run
-
-# Publish after manual review
-./scripts/publish-npm-tarballs.sh <version> --tarball-dir ./tarballs --yes
-```
-
-## Version Management
-
-Package versions are derived from `gradle/libs.versions.toml`:
-
-```toml
-[versions]
-openapi-testgen = "X.Y.Z"
-```
-
-The build script (`npm/scripts/build-packages.sh`) automatically updates `package.json` files with the correct version.
-
-To override the version:
-
-```bash
-./npm/scripts/build-packages.sh 1.0.0
-```
-
-## Publishing Steps
-
-### 1. Verify Build
-
-```bash
-# Run all checks
-./scripts/release-preflight.sh <version>
-
-# Build npm packages
-./npm/scripts/build-packages.sh
-
-# Verify package structure
+# Verify package layout and pack tarballs
 ./npm/scripts/verify-packages.sh
-
-# Create tarballs for the packages that exist locally
 mkdir -p cli/build/npm-tarballs
 for pkg in cli-linux-x64 cli-linux-arm64 cli-darwin-arm64 cli-win32-x64 cli; do
   if [[ -d "cli/build/npm/$pkg" ]]; then
@@ -111,182 +56,50 @@ for pkg in cli-linux-x64 cli-linux-arm64 cli-darwin-arm64 cli-win32-x64 cli; do
 done
 ```
 
-### 2. Authenticate with npm
+Authenticate before local publishing with `npm login --scope=@openapi-testgen`.
+
+## Test against a local Verdaccio registry
+
+Mount the repository's `.github/verdaccio/config.yaml` (which allows local `@openapi-testgen/*` publishing and large native tarballs up to 200 MB) and use an isolated npm config file so global npm settings stay untouched:
 
 ```bash
-npm login --scope=@openapi-testgen
-```
+docker run -d -p 4873:4873 --name verdaccio \
+  -v "$(pwd)/.github/verdaccio/config.yaml:/verdaccio/conf/config.yaml:ro" \
+  verdaccio/verdaccio:7.2.1
+until curl -fsS http://localhost:4873/-/ping > /dev/null; do sleep 1; done
 
-### 3. Publish Native Packages First
+VERDACCIO_TOKEN="$(curl -fsS -X PUT \
+  -H "Content-Type: application/json" \
+  -d '{"name":"local-test","password":"local-test-password","type":"user"}' \
+  http://localhost:4873/-/user/org.couchdb.user:local-test | jq -er '.token')"
 
-Native packages must be published before the main package (they are dependencies):
+NPM_CFG="$(mktemp)"
+cat <<EOF > "$NPM_CFG"
+registry=http://localhost:4873
+//localhost:4873/:_authToken=$VERDACCIO_TOKEN
+EOF
 
-```bash
-./scripts/publish-npm-tarballs.sh <version> --tarball-dir cli/build/npm-tarballs --dry-run
-```
-
-### 4. Publish All Packages
-
-```bash
-./scripts/publish-npm-tarballs.sh <version> --tarball-dir cli/build/npm-tarballs --yes
-```
-
-The script publishes native packages first and the main package last. Without `--yes`, it prints the publish plan and exits.
-
-## Testing Locally
-
-### Verdaccio (Local Registry)
-
-Test the full installation flow locally:
-
-```bash
-# Start Verdaccio
-docker run -d -p 4873:4873 --name verdaccio verdaccio/verdaccio
-
-# Configure npm to use local registry
-npm config set registry http://localhost:4873
-npm config set //localhost:4873/:_authToken "test-token"
-
-# Publish packages
-cd cli/build/npm
 for pkg in cli-linux-x64 cli-linux-arm64 cli-darwin-arm64 cli-win32-x64 cli; do
-  if [[ -d "$pkg" ]]; then
-    cd "$pkg" && npm publish --access public && cd ..
+  if [[ -d "cli/build/npm/$pkg" ]]; then
+    (cd "cli/build/npm/$pkg" && npm publish --access public --userconfig "$NPM_CFG")
   fi
 done
 
-# Test installation
-npm install -g @openapi-testgen/cli --registry http://localhost:4873
+npm install -g @openapi-testgen/cli --registry http://localhost:4873 --userconfig "$NPM_CFG"
 openapi-testgen --version
 
-# Cleanup
-npm config delete registry
-npm config delete //localhost:4873/:_authToken
+rm -f "$NPM_CFG"
 docker stop verdaccio && docker rm verdaccio
-```
-
-### Dry Run
-
-```bash
-npm publish --dry-run --access public
-```
-
-## Release-candidate workflow
-
-The manual release-candidate workflow (`release-candidate.yml`) builds release-ready npm tarballs without publishing them:
-
-1. Builds native binaries on all platforms
-2. Prepares npm packages
-3. Creates packed tarballs ready for publishing
-4. Tests installation on multiple platforms and Node versions
-
-### Workflow artifacts
-
-| Artifact                 | Contents                      | Purpose               |
-|--------------------------|-------------------------------|-----------------------|
-| `npm-tarballs-<version>` | Ready-to-publish `.tgz` files | Direct manual publish |
-
-### Publishing with the manual workflow
-
-Run **Manual Release Publication** with target `npm`, the release version, and the successful Release Candidate run id. The job verifies that the candidate belongs to the same commit, downloads `npm-tarballs-<version>`, and publishes native packages before the main package.
-
-For local recovery, download the artifact from the Release Candidate workflow, extract it, and run:
-
-```bash
-cd npm-tarballs
-
-../scripts/publish-npm-tarballs.sh <version> --tarball-dir . --dry-run
-../scripts/publish-npm-tarballs.sh <version> --tarball-dir . --yes
 ```
 
 ## Troubleshooting
 
-### Version Conflict
+- **Version conflict.** Bump `openapi-testgen` in `gradle/libs.versions.toml`, rebuild with `./npm/scripts/build-packages.sh`, and republish.
+- **Auth failure.** Re-run `npm login --scope=@openapi-testgen` and verify with `npm whoami`.
+- **Oversized package.** Inspect contents with `npm pack --dry-run` (fat JAR compresses to ~15 MB).
+- **Native binary errors.** Check `os`/`cpu`/`libc` metadata in `package.json`, executable permissions (`chmod +x`), and test `./cli/build/npm/<pkg>/bin/openapi-testgen --version`.
 
-If version already exists on npm:
+## Related docs
 
-1. Bump version in `gradle/libs.versions.toml`
-2. Rebuild packages: `./npm/scripts/build-packages.sh`
-3. Republish
-
-### Authentication Failure
-
-```bash
-# Re-authenticate
-npm login --scope=@openapi-testgen
-
-# Verify authentication
-npm whoami
-```
-
-### Package Too Large
-
-The fat JAR is ~100MB uncompressed but compresses to ~15MB. If the package is too large:
-
-1. Check for accidentally included files
-2. Verify `.npmignore` or `files` field in `package.json`
-3. Run `npm pack --dry-run` to see included files
-
-### Native Binary Issues
-
-If native binary doesn't work after installation:
-
-1. Check platform compatibility (`os`, `cpu`, `libc` fields)
-2. Verify binary is executable (`chmod +x`)
-3. Test binary directly: `./cli/build/npm/cli-linux-x64/bin/openapi-testgen --version` (or `cli-linux-arm64`)
-
-## Package Metadata
-
-### Main Package (`@openapi-testgen/cli`)
-
-```json
-{
-    "name": "@openapi-testgen/cli",
-    "bin": {
-        "openapi-testgen": "./bin/openapi-testgen"
-    },
-    "files": [
-        "bin/",
-        "lib/",
-        "scripts/"
-    ],
-    "engines": {
-        "node": ">=18.0.0"
-    },
-    "optionalDependencies": {
-        "@openapi-testgen/cli-linux-x64": "X.Y.Z",
-        "@openapi-testgen/cli-linux-arm64": "X.Y.Z",
-        "@openapi-testgen/cli-darwin-arm64": "X.Y.Z",
-        "@openapi-testgen/cli-win32-x64": "X.Y.Z"
-    }
-}
-```
-
-### Native Packages
-
-```json
-{
-    "name": "@openapi-testgen/cli-linux-x64",
-    "os": [
-        "linux"
-    ],
-    "cpu": [
-        "x64"
-    ],
-    "libc": [
-        "glibc"
-    ],
-    "bin": {
-        "openapi-testgen": "./bin/openapi-testgen"
-    },
-    "files": [
-        "bin/"
-    ]
-}
-```
-
-## See Also
-
-- [Publishing artifacts](publishing.md) - Maven Central and Gradle Plugin Portal
-- [Publishing artifacts](publishing.md#release-checklist) - Full release checklist
-- [Installation](../getting-started/installation.md#cli-via-npm) - User installation guide
+- [Publishing artifacts](publishing.md)
+- [Installation](../getting-started/installation.md#cli-via-npm)

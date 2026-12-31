@@ -13,6 +13,7 @@ import art.galushko.openapi.testgen.providers.TestProviderTest
 import art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule
 import art.galushko.openapi.testgen.spi.RuleValue
 import art.galushko.openapi.testgen.spi.SchemaValidationRule
+import com.fasterxml.jackson.databind.ObjectMapper
 import io.qameta.allure.Description
 import io.qameta.allure.Feature
 import io.swagger.v3.oas.models.OpenAPI
@@ -196,7 +197,7 @@ class RequestBodySchemaValidationTestProviderTest : TestProviderTest() {
     }
 
     @Test
-    fun `provideTestCases should deduplicate identical cases from multiple supported media types`() {
+    fun `provideTestCases should keep one case per media type for identical rule values`() {
         val duplicateRule = object : SchemaValidationRule {
             override fun getRuleName(): String = "duplicate"
 
@@ -214,8 +215,8 @@ class RequestBodySchemaValidationTestProviderTest : TestProviderTest() {
 
         val testCases = extractOutcomeValue(provider.provideTestCases(requestBody, context))
 
-        assertThat(testCases).hasSize(1)
-        assertThat(testCases.single().body).isEqualTo(mapOf("value" to "same"))
+        assertThat(testCases.map { it.requestBodyMediaType }).containsExactly(APPLICATION_JSON, TEXT_JSON, "application/hal+json")
+        assertThat(testCases.map { it.body }).allMatch { it == mapOf("value" to "same") }
     }
 
     @Test
@@ -259,6 +260,76 @@ class RequestBodySchemaValidationTestProviderTest : TestProviderTest() {
 
         assertThat(outcome).isNotInstanceOf(Outcome.Failure::class.java)
         assertThat(testCases.map { it.body }).containsExactly(mapOf("source" to "unknown"))
+    }
+
+    @Test
+    @DisplayName("provideTestCases should skip null mediaType entries before counting supported media types")
+    fun provideTestCasesShouldSkipNullMediaTypeEntriesBeforeCounting() {
+        val provider = RequestBodySchemaValidationTestProvider(listOf(schemaTitleRule))
+        val content = Content().apply {
+            put(APPLICATION_JSON, null)
+            addMediaType("application/xml", MediaType().schema(ObjectSchema().title("xml-schema")))
+        }
+        val requestBody = RequestBody().content(content)
+        val context = createTestContext(createBasicTestCase(body = mapOf("param" to "valid")), Operation(), OpenAPI())
+
+        val outcome = provider.provideTestCases(requestBody, context)
+        assertThat(outcome).isInstanceOf(Outcome.Success::class.java)
+        val testCases = (outcome as Outcome.Success).value
+        assertThat(testCases).hasSize(1)
+        assertThat(testCases.single().name).isEqualTo("Incorrect Request Body: Schema xml-schema")
+        assertThat(testCases.single().requestBodyMediaType).isEqualTo("application/xml")
+
+        val onlyNullBody = RequestBody().content(Content().apply { put(APPLICATION_JSON, null) })
+        assertThat(provider.isApplicable(onlyNullBody)).isFalse()
+        assertThat(extractOutcomeValue(provider.provideTestCases(onlyNullBody, context))).isEmpty()
+    }
+
+    @Test
+    @DisplayName("should skip only Invalid Pattern cases when an inherited path parameter makes the request path unsafe")
+    fun shouldSkipPatternCasesWithUnsafeInheritedPathParameters() {
+        val unsafeInheritedValues = listOf(
+            "a{",
+            mapOf("code" to "A"),
+            listOf(mapOf("code" to "A")),
+            ObjectMapper().readTree("""{"code": "A"}"""),
+        )
+        for (inherited in unsafeInheritedValues) {
+            val (cases, logs) = casesWithInheritedPathParam(inherited)
+
+            assertThat(cases.map { it.name }).`as`("inherited $inherited").containsExactly("Incorrect Request Body: Schema body")
+            assertThat(cases.single().pathParams).isEqualTo(mapOf("id" to inherited))
+            assertThat(logs).contains(
+                "Skipping 'Incorrect Request Body: Object Property code Invalid Pattern' because the value of path parameter 'id' " +
+                    "is not transport-safe for this parameter location",
+            )
+        }
+    }
+
+    @Test
+    @DisplayName("should keep Invalid Pattern cases with non-ASCII and brace body values when the inherited path is safe")
+    fun shouldKeepPatternCasesWithSafeInheritedPathParameters() {
+        val (cases, _) = casesWithInheritedPathParam(listOf("A"))
+
+        assertThat(cases.map { it.name })
+            .containsExactly("Incorrect Request Body: Object Property code Invalid Pattern", "Incorrect Request Body: Schema body")
+        assertThat(cases.first().body).isEqualTo(mapOf("code" to "à{"))
+        assertThat(cases.first().pathParams).isEqualTo(mapOf("id" to listOf("A")))
+    }
+
+    private fun casesWithInheritedPathParam(value: Any): Pair<List<TestCase>, String> {
+        val nestedPatternRule = object : SchemaValidationRule {
+            override fun getRuleName(): String = "Object Property "
+
+            override fun apply(schema: Schema<*>, context: TestGenerationContext): Sequence<RuleValue> =
+                sequenceOf(RuleValue("Invalid Pattern", "à{").grow("Object Property code ", mapOf("code" to "à{")))
+        }
+        val provider = RequestBodySchemaValidationTestProvider(listOf(nestedPatternRule, schemaTitleRule))
+        val context = createTestContext(createBasicTestCase(pathParams = mapOf("id" to value)), Operation(), OpenAPI())
+        val (outcome, logs) = TestLogCapture.capture {
+            provider.provideTestCases(jsonBody(ObjectSchema().title("body")), context)
+        }
+        return extractOutcomeValue(outcome) to logs
     }
 
     private fun extractOutcomeValue(outcome: Outcome<List<TestCase>>): List<TestCase> = when (outcome) {

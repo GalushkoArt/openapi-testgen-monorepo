@@ -51,6 +51,13 @@ class PatternSupportModuleTest {
             .hasSize(1)
         assertThat(rules.first())
             .isInstanceOf(InvalidPatternSchemaValidationRule::class.java)
+
+        // Verify provider and rule share the same PatternValueGenerator instance
+        val providerGenField = PatternValueProvider::class.java.getDeclaredField("patternValueGenerator")
+        providerGenField.isAccessible = true
+        val ruleGenField = InvalidPatternSchemaValidationRule::class.java.getDeclaredField("patternValueGenerator")
+        ruleGenField.isAccessible = true
+        assertThat(providerGenField.get(provider)).isSameAs(ruleGenField.get(rules.first()))
     }
 }
 

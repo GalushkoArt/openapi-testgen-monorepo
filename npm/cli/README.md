@@ -1,47 +1,31 @@
 # @openapi-testgen/cli
 
-Generate test cases from OpenAPI specifications to validate API contract compliance.
+Command-line interface (`openapi-testgen`) for generating deterministic negative (`4xx`) and optional baseline positive (`2xx`) API tests from OpenAPI 3.0, OpenAPI 3.1, and Swagger 2.0 specs.
 
 ## Installation
 
 ```bash
-# Global installation
 npm install -g @openapi-testgen/cli
-
-# Run directly with npx
+# or run without installing
 npx @openapi-testgen/cli --help
-
-# Project dependency
-npm install --save-dev @openapi-testgen/cli
 ```
 
-## Requirements
+## Runtime behavior
 
-The package supports two execution modes:
+The wrapper uses a native binary when available and falls back to the bundled fat JAR (requires Java 21+) otherwise.
 
-### Native Binary (Recommended)
+| Platform | Optional package | Notes |
+|---|---|---|
+| Linux x64 | `@openapi-testgen/cli-linux-x64` | Statically linked (glibc and musl) |
+| Linux ARM64 | `@openapi-testgen/cli-linux-arm64` | Requires glibc; JAR fallback on musl/Alpine |
+| macOS ARM64 | `@openapi-testgen/cli-darwin-arm64` | Apple Silicon |
+| Windows x64 | `@openapi-testgen/cli-win32-x64` | Native executable |
 
-Native binaries are automatically used when available for your platform:
+Pass `--prefer-jar` to force JAR execution. Override default JAR JVM startup flags (`-XX:+IgnoreUnrecognizedVMOptions -XX:TieredStopAtLevel=1`) via `OPENAPI_TESTGEN_JVM_OPTS`.
 
-| Platform    | Package                             | Requirements                                  |
-|-------------|-------------------------------------|-----------------------------------------------|
-| Linux x64   | `@openapi-testgen/cli-linux-x64`    | Any Linux (static binary)                     |
-| Linux ARM64 | `@openapi-testgen/cli-linux-arm64`  | glibc-based Linux; auto JAR fallback on musl   |
-| macOS ARM64 | `@openapi-testgen/cli-darwin-arm64` | macOS 11+                                     |
-| Windows x64 | `@openapi-testgen/cli-win32-x64`    | Windows 10+                                   |
+## Quick start
 
-Native packages are installed as optional dependencies. No Java required.
-
-### JAR Fallback
-
-If no native binary is available for your platform, the CLI falls back to the JAR-based distribution:
-
-- **Requires**: Java 21 or later
-- **Works on**: Any platform with Java support
-
-## Quick Start
-
-Generate Rest-Assured Java tests:
+Generate RestAssured Java tests:
 
 ```bash
 openapi-testgen \
@@ -63,58 +47,27 @@ openapi-testgen \
   --generator-option outputFileName=tests.json
 ```
 
-## Usage in package.json
-
-```json
-{
-    "scripts": {
-        "generate-tests": "openapi-testgen --spec-file api.yaml --output-dir tests --generator test-suite-writer --generator-option outputFileName=test-suites.json"
-    }
-}
-```
-
 ## Options
 
-| Option                | Description                                       |
-|-----------------------|---------------------------------------------------|
-| `--spec-file`         | Path to OpenAPI spec (required unless in config)  |
-| `--output-dir`        | Output directory (required unless in config)      |
-| `--generator`         | Generator: `template` or `test-suite-writer`      |
-| `--generator-option`  | Generator option (repeatable): `key=value`        |
-| `--config-file`       | YAML configuration file                           |
-| `--setting`           | Test generation setting (repeatable): `key=value` |
-| `--always-write-test` | Write output even on errors                       |
-| `--log-level`         | TRACE, DEBUG, INFO, WARN, ERROR, OFF              |
-| `--prefer-jar`        | Force JAR execution (skip native binary)          |
-| `--help`              | Show help                                         |
-| `--version`           | Show version                                      |
-
-## Configuration File
-
-```yaml
-specFile: "openapi.yaml"
-outputDir: "./generated"
-generator: "template"
-generatorOptions:
-    templateSet: "restassured-java"
-    templateVariables:
-        package: "com.example.tests"
-        baseUrl: "http://localhost:8080"
-testGenerationSettings:
-    maxTestCasesPerOperation: 500
-    validSecurityValues:
-        ApiKeyAuth: "test-key"
-```
-
-```bash
-openapi-testgen --config-file config.yaml
-```
+| Flag | Description |
+|---|---|
+| `--config-file <path>` | YAML base config file |
+| `--spec-file <path>` | OpenAPI 3.x or Swagger 2.0 spec file or URL |
+| `--output-dir <path>` | Output directory |
+| `--generator <id>` | `template` or `test-suite-writer` |
+| `--generator-option <k=v>` | Generator option (repeatable, comma-separated within one flag) |
+| `--setting <k.p=v>` | Test generation setting (repeatable, semicolon-separated within one flag) |
+| `--parser-setting <k=v>` | SnakeYAML parser limit (repeatable, comma-separated within one flag) |
+| `--always-write-test` | Write output on errors (still exits `1` when errors exist) |
+| `--log-level <level>` | `ALL`, `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `OFF` (default `INFO`) |
+| `--prefer-jar` | Skip native binary and run bundled JAR (npm wrapper only) |
+| `-h`, `--help` / `-V`, `--version` | Show usage or version |
 
 ## Documentation
 
-- [Getting Started](https://docs.galushko.art/openapi-test-generator/getting-started/)
-- [CLI Reference](https://docs.galushko.art/openapi-test-generator/reference/cli/)
-- [Installation Guide](https://docs.galushko.art/openapi-test-generator/getting-started/installation/#cli-via-npm)
+- [CLI reference](https://docs.galushko.art/openapi-test-generator/reference/cli/)
+- [Installation](https://docs.galushko.art/openapi-test-generator/getting-started/installation/#cli-via-npm)
+- [Distribution settings](https://docs.galushko.art/openapi-test-generator/reference/distribution-settings/)
 
 ## License
 

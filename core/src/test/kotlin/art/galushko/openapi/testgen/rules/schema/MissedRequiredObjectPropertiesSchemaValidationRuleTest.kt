@@ -39,6 +39,18 @@ class MissedRequiredObjectPropertiesSchemaValidationRuleTest : ValidationRuleTes
                 )
             ),
             Arguments.of(
+                "Object schema with a readOnly required property: only writable required properties are removed",
+                ObjectSchema()
+                    .properties(mapOf("id" to StringSchema().example("42").readOnly(true), "prop1" to StringSchema().example("value1")))
+                    .required(listOf("id", "prop1")),
+                sequenceOf(RuleValue("Missed Required Object Properties prop1", emptyMap<String, Any>()))
+            ),
+            Arguments.of(
+                "Object schema whose only required property is readOnly",
+                ObjectSchema().properties(mapOf("id" to StringSchema().example("42").readOnly(true))).required(listOf("id")),
+                emptySequence<RuleValue>()
+            ),
+            Arguments.of(
                 "Object schema without required properties",
                 ObjectSchema().properties(properties),
                 emptySequence<RuleValue>()

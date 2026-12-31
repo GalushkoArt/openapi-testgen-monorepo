@@ -25,6 +25,8 @@ package art.galushko.openapi.testgen.model.error
  *
  * Callers should **not** attempt to catch this exception directly. Instead:
  * - Providers wrap their logic in `runProviderSafely`, which converts this to [Outcome.Failure]
+ * - The test suite generator converts the per-operation test case budget overrun to [Outcome.Failure]
+ *   so that the remaining operations continue according to the configured error mode
  * - The detailed [message] provides actionable guidance for increasing limits or simplifying schemas
  *
  * @see BudgetType for the types of budgets that can be exceeded

@@ -78,7 +78,14 @@ class ConsumerCompatibilityFunctionalTest {
 
     private fun assertGenerationSucceeded(result: org.gradle.testkit.runner.BuildResult) {
         assertThat(result.task(":generateOpenApiTests")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
-        assertThat(projectDir.resolve("build/generated-tests").toFile().listFiles()).isNotEmpty()
+        val generatedFiles = projectDir.resolve("build/generated-tests").toFile().listFiles()
+        assertThat(generatedFiles).isNotEmpty()
+        val combinedJson = generatedFiles!!.sortedBy { it.name }.joinToString("\n") { it.readText() }
+        assertThat(combinedJson)
+            .contains("\"Invalid Query code parameter: Invalid Pattern\"")
+            .contains("\"code\" : \"AA-000\"")
+            .contains("\"code\" : \"aaaaaa\"")
+            .contains("\"note\" : \"$\"")
     }
 
     @ParameterizedTest(name = "Gradle {0}")
@@ -99,6 +106,7 @@ class ConsumerCompatibilityFunctionalTest {
             """
             buildscript {
                 repositories {
+                    mavenLocal()
                     mavenCentral()
                 }
                 dependencies {
@@ -115,13 +123,16 @@ class ConsumerCompatibilityFunctionalTest {
     @DisplayName("works when the consumer forces Jackson down to the swagger-parser build version")
     fun worksWithJacksonForcedToSwaggerFloor() {
         // swagger-parser builds against this Jackson line (see its parent POM); a consumer pinning
-        // it must not break the plugin. Guards the tolerated floor of our supported Jackson range.
+        // both Jackson modules and jackson-annotations to 2.21 must not break the plugin. Guards
+        // the tolerated floor of our supported Jackson range.
         writeConsumerProject(
             """
             buildscript {
                 configurations.all {
                     resolutionStrategy.eachDependency {
-                        if (requested.group.startsWith("com.fasterxml.jackson") && requested.name != "jackson-annotations") {
+                        if (requested.group == "com.fasterxml.jackson.core" && requested.name == "jackson-annotations") {
+                            useVersion("2.21")
+                        } else if (requested.group.startsWith("com.fasterxml.jackson")) {
                             useVersion("2.21.1")
                         }
                     }
@@ -131,6 +142,92 @@ class ConsumerCompatibilityFunctionalTest {
         )
 
         assertGenerationSucceeded(runGeneration())
+    }
+
+    @Test
+    @DisplayName("works when consumed as a library from a Kotlin 2.2 project")
+    fun worksWithKotlin22LibraryConsumer() {
+        // Guards that published bytecode metadata (mv=2.2.0) and the kotlin-stdlib constraint floor
+        // remain readable and runnable by Kotlin 2.2 consumers upgrading from the previous release.
+        // Pinned to Gradle 8.14.9 so future wrapper upgrades do not break KGP 2.2.21 independently.
+        projectDir.resolve("settings.gradle.kts").toFile().writeText(
+            """
+            rootProject.name = "kotlin-22-consumer-compat"
+            """.trimIndent(),
+        )
+        projectDir.resolve("build.gradle.kts").toFile().writeText(
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm") version "2.2.21"
+                application
+            }
+
+            repositories {
+                mavenLocal()
+                mavenCentral()
+            }
+
+            dependencies {
+                implementation("art.galushko.openapi.testgen:core:$pluginVersion")
+                implementation("art.galushko.openapi.testgen:distribution-bundle:$pluginVersion")
+            }
+
+            application {
+                mainClass.set("ConsumerSmokeKt")
+            }
+
+            kotlin {
+                jvmToolchain(21)
+            }
+            """.trimIndent(),
+        )
+        projectDir.resolve("openapi.yaml").toFile().writeText(MINIMAL_SPEC)
+        val sourceFile = projectDir.resolve("src/main/kotlin/ConsumerSmoke.kt").toFile()
+        sourceFile.parentFile.mkdirs()
+        sourceFile.writeText(
+            """
+            import art.galushko.openapi.testgen.config.TestGeneratorOverrides
+            import art.galushko.openapi.testgen.distribution.TestGenerationReporter
+            import art.galushko.openapi.testgen.distribution.TestGenerationResult
+            import art.galushko.openapi.testgen.distribution.TestGenerationRunner
+            import art.galushko.openapi.testgen.model.error.GenerationReport
+            import java.nio.file.Path
+
+            fun main() {
+                val reporter = object : TestGenerationReporter {
+                    override fun logInfo(message: String) = Unit
+                    override fun logError(message: String) = Unit
+                    override fun formatReport(report: GenerationReport): String = report.toString()
+                }
+                val outputDir = Path.of("build/generated-lib-tests")
+                val overrides = TestGeneratorOverrides(
+                    specFile = "openapi.yaml",
+                    outputDir = outputDir,
+                    generatorId = "test-suite-writer",
+                    generatorOptions = mapOf("format" to "json", "outputMode" to "MULTIPLE_FILES"),
+                )
+                val result = TestGenerationRunner.withDefaults(reporter).execute(config = null, overrides = overrides)
+                check(result is TestGenerationResult.Success) { "Expected Success, got: ${'$'}result" }
+                check(result.report.successfulSuites.isNotEmpty()) { "Expected generated test suites" }
+            }
+            """.trimIndent(),
+        )
+
+        val result = GradleRunner.create()
+            .withProjectDir(projectDir.toFile())
+            .withGradleVersion("8.14.9")
+            .withArguments("run")
+            .build()
+
+        assertThat(result.task(":run")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        val generatedFiles = projectDir.resolve("build/generated-lib-tests").toFile().listFiles()
+        assertThat(generatedFiles).isNotEmpty()
+        val combinedJson = generatedFiles!!.sortedBy { it.name }.joinToString("\n") { it.readText() }
+        assertThat(combinedJson)
+            .contains("\"Invalid Query code parameter: Invalid Pattern\"")
+            .contains("\"code\" : \"AA-000\"")
+            .contains("\"code\" : \"aaaaaa\"")
+            .contains("\"note\" : \"$\"")
     }
 
     private companion object {
@@ -160,6 +257,18 @@ class ConsumerCompatibilityFunctionalTest {
                         type: integer
                         minimum: 1
                         maximum: 100
+                    - name: code
+                      in: query
+                      required: true
+                      schema:
+                        type: string
+                        pattern: '^[A-Z]{2}-[0-9]{3}$'
+                    # Its first invalid value contains a quote, so this one covers the search for a safer value
+                    - name: note
+                      in: query
+                      schema:
+                        type: string
+                        pattern: '^[A-Za-z0-9!]*$'
                   responses:
                     '200':
                       description: Users list

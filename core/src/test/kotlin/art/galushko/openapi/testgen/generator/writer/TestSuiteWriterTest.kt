@@ -1,7 +1,9 @@
 package art.galushko.openapi.testgen.generator.writer
 
 import art.galushko.openapi.testgen.generation.step
+import art.galushko.openapi.testgen.logging.TestLogCapture
 
+import art.galushko.openapi.testgen.model.ExpectedBodyKind
 import art.galushko.openapi.testgen.model.KeyValuePair
 import art.galushko.openapi.testgen.model.SecurityValues
 import art.galushko.openapi.testgen.model.TestCase
@@ -23,8 +25,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
+import java.math.BigDecimal
 import java.nio.file.Path
 import java.util.stream.Stream
 
@@ -370,7 +375,7 @@ internal class TestSuiteWriterTest {
                 val producedFile = tempDir.resolve("tests-getUser.$extension").toFile()
                 assertThat(producedFile).exists()
 
-                val produced: TestSuite = mapper.readValue(producedFile, TestSuite::class.java)
+                val produced: TestSuite = readSuiteFile(producedFile, format)
                 assertThat(produced.testCases).hasSize(3)
                 assertThat(produced.testCases.map { it.name }).containsExactly(
                     "Invalid Path Param: userId Empty",
@@ -460,11 +465,11 @@ internal class TestSuiteWriterTest {
         @Test
         @DisplayName("should use sanitizeFileName correctly")
         fun shouldSanitizeFileNameCorrectly() {
-            assertThat(TestSuiteWriter.sanitizeFileName("simple")).isEqualTo("simple")
-            assertThat(TestSuiteWriter.sanitizeFileName("get/user")).isEqualTo("get_user")
-            assertThat(TestSuiteWriter.sanitizeFileName("a:b*c?d")).isEqualTo("a_b_c_d")
-            assertThat(TestSuiteWriter.sanitizeFileName("with spaces")).isEqualTo("with_spaces")
-            assertThat(TestSuiteWriter.sanitizeFileName("  trimmed  ")).isEqualTo("trimmed")
+            assertThat(sanitizeFileName("simple")).isEqualTo("simple")
+            assertThat(sanitizeFileName("get/user")).isEqualTo("get_user")
+            assertThat(sanitizeFileName("a:b*c?d")).isEqualTo("a_b_c_d")
+            assertThat(sanitizeFileName("with spaces")).isEqualTo("with_spaces")
+            assertThat(sanitizeFileName("  trimmed  ")).isEqualTo("trimmed")
         }
 
         @Test
@@ -1334,80 +1339,70 @@ internal class TestSuiteWriterTest {
             }
         }
 
-        fun malformedFileProvider(): Stream<Arguments> {
-            val jsonMapper = jacksonObjectMapper()
-            return Stream.of(
-                Arguments.of(
-                    "SINGLE_FILE mode",
-                    "SINGLE_FILE",
-                    "",
-                    { tempDir: Path ->
-                        val outputFile = tempDir.resolve("test-suites.json").toFile()
-                        outputFile.writeText("{ invalid json content }")
-                    }
-                ),
-                Arguments.of(
-                    "MULTIPLE_FILES mode",
-                    "MULTIPLE_FILES",
-                    "prefix-",
-                    { tempDir: Path ->
-                        val malformedFile = tempDir.resolve("prefix-malformed.json").toFile()
-                        malformedFile.writeText("{ invalid json }")
+        fun malformedFileProvider(): Stream<Arguments> = Stream.of(
+            Arguments.of(CorruptFileCase("SINGLE_FILE JSON", "SINGLE_FILE", OutputFormat.JSON, "", "test-suites.json", "{ invalid json content }")),
+            Arguments.of(CorruptFileCase("SINGLE_FILE YAML", "SINGLE_FILE", OutputFormat.YAML, "", "test-suites.yaml", "a: [unclosed")),
+            Arguments.of(CorruptFileCase("SINGLE_FILE empty JSON", "SINGLE_FILE", OutputFormat.JSON, "", "test-suites.json", "")),
+            Arguments.of(CorruptFileCase("SINGLE_FILE non-object JSON", "SINGLE_FILE", OutputFormat.JSON, "", "test-suites.json", "[1, 2, 3]")),
+            singleFileCase("null suite", """{"other": null}"""),
+            singleFileCase("null test case", """{"createUser": {"path": "/users", "method": "POST", "testCases": [null]}}"""),
+            singleFileCase("single suite", suiteJson()),
+            singleFileCase("unknown suite field", """{"getUser": ${suiteJson(suiteFields = """, "owner": "team-a"""")}}"""),
+            singleFileCase("unknown test case field", """{"getUser": ${suiteJson(caseFields = """, "manualNotes": "keep me"""")}}"""),
+            singleFileCase("unknown body kind", """{"getUser": ${suiteJson(caseFields = """, "expectedBodyKind": "SCHEMA"""")}}"""),
+            singleFileCase("numeric body kind", """{"getUser": ${suiteJson(caseFields = """, "expectedBodyKind": 1""")}}"""),
+            multipleFilesCase("map of suites", """{"getUser": ${suiteJson()}}"""),
+            multipleFilesCase("unrelated document", """{"name": "package"}"""),
+            multipleFilesCase("null test case", """{"path": "/users", "method": "GET", "operationName": "getUser", "testCases": [null]}"""),
+            multipleFilesCase("unknown suite field", suiteJson(suiteFields = """, "owner": "team-a"""")),
+            multipleFilesCase("unknown test case field", suiteJson(caseFields = """, "manualNotes": "keep me"""")),
+            Arguments.of(CorruptFileCase("MULTIPLE_FILES JSON", "MULTIPLE_FILES", OutputFormat.JSON, "prefix-", "prefix-malformed.json", "{ invalid json }")),
+            Arguments.of(CorruptFileCase("MULTIPLE_FILES YAML", "MULTIPLE_FILES", OutputFormat.YAML, "prefix-", "prefix-malformed.yaml", "a: [unclosed")),
+        )
 
-                        val validSuite = TestSuite(
-                            path = "/valid",
-                            method = "GET",
-                            operationName = "validOp",
-                            testCases = listOf(
-                                TestCase(name = "Valid Test", method = "GET", path = "/valid", expectedStatusCode = 200)
-                            )
-                        )
-                        val validFile = tempDir.resolve("prefix-validOp.json").toFile()
-                        jsonMapper.writeValue(validFile, validSuite)
-                    }
-                )
-            )
-        }
+        private fun suiteJson(suiteFields: String = "", caseFields: String = ""): String =
+            """{"path": "/users", "method": "GET", "operationName": "getUser", "testCases": """ +
+                """[{"name": "Case", "method": "GET", "path": "/users"$caseFields}]$suiteFields}"""
+
+        private fun singleFileCase(scenario: String, content: String): Arguments =
+            Arguments.of(CorruptFileCase("SINGLE_FILE $scenario", "SINGLE_FILE", OutputFormat.JSON, "", "test-suites.json", content))
+
+        private fun multipleFilesCase(scenario: String, content: String): Arguments =
+            Arguments.of(CorruptFileCase("MULTIPLE_FILES $scenario", "MULTIPLE_FILES", OutputFormat.JSON, "", "getUser.json", content))
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("malformedFileProvider")
-        @DisplayName("should handle malformed existing files gracefully")
-        @Description("Verifies that malformed existing files are handled and writer starts fresh or skips")
-        fun shouldHandleMalformedExistingFiles(
-            scenario: String,
-            outputMode: String,
-            fileNamePrefix: String,
-            setupMalformedFile: (Path) -> Unit,
+        @DisplayName("should abort MERGE on corrupt or structurally invalid existing files without overwriting")
+        @Description("Verifies that MERGE mode fails fast with IllegalStateException and leaves corrupt files untouched")
+        fun shouldAbortMergeOnCorruptExistingFilesWithoutOverwriting(
+            testCase: CorruptFileCase,
             @TempDir tempDir: Path,
         ) {
-            step("Setup malformed file(s)") {
-                setupMalformedFile(tempDir)
+            val corruptFile = tempDir.resolve(testCase.corruptFileName).toFile()
+            step("Setup corrupt existing file") {
+                corruptFile.writeText(testCase.corruptContent)
             }
 
             val options = mapOf(
-                "outputFileName" to "test-suites.json",
-                "outputMode" to outputMode,
+                "outputFileName" to if (testCase.outputMode == "SINGLE_FILE") testCase.corruptFileName else "",
+                "outputMode" to testCase.outputMode,
                 "writeMode" to "MERGE",
-                "format" to "JSON",
-                "fileNamePrefix" to fileNamePrefix,
+                "format" to testCase.format.name,
+                "fileNamePrefix" to testCase.fileNamePrefix,
             )
 
-            step("Write valid suite - should recover from malformed file") {
-                TestSuiteWriter(tempDir.toFile(), options).also { writer ->
-                    writer.generateTests(createUserSuite)
+            step("Attempt MERGE write - must abort with IllegalStateException") {
+                assertThatThrownBy {
+                    TestSuiteWriter(tempDir.toFile(), options).generateTests(createUserSuite)
                 }
+                    .isInstanceOf(IllegalStateException::class.java)
+                    .hasMessageContaining("aborting to avoid overwriting existing content")
             }
 
-            step("Verify valid output was written") {
-                if (outputMode == "SINGLE_FILE") {
-                    val outputFile = tempDir.resolve("test-suites.json").toFile()
-                    val produced: Map<String, TestSuite> = readAggregatedFile(outputFile, OutputFormat.JSON)
-                    assertThat(produced).hasSize(1)
-                    assertThat(produced).containsKey("createUser")
-                } else {
-                    val newFile = tempDir.resolve("${fileNamePrefix}createUser.json").toFile()
-                    assertThat(newFile).exists()
-                }
+            step("Verify original corrupt file is untouched and no new files were written") {
+                assertThat(corruptFile.readText()).isEqualTo(testCase.corruptContent)
+                assertThat(tempDir.toFile().listFiles().orEmpty().map { it.name })
+                    .containsExactly(testCase.corruptFileName)
             }
         }
 
@@ -1632,10 +1627,10 @@ internal class TestSuiteWriterTest {
                 assertThat(existingFile).exists()
                 assertThat(newFile).exists()
 
-                val existingProduced: TestSuite = jsonMapper.readValue(existingFile, TestSuite::class.java)
+                val existingProduced: TestSuite = readSuiteFile(existingFile, OutputFormat.JSON)
                 assertThat(existingProduced.operationName).isEqualTo("existingOp")
 
-                val newProduced: TestSuite = jsonMapper.readValue(newFile, TestSuite::class.java)
+                val newProduced: TestSuite = readSuiteFile(newFile, OutputFormat.JSON)
                 assertThat(newProduced.operationName).isEqualTo("newOp")
             }
         }
@@ -2134,372 +2129,13 @@ internal class TestSuiteWriterTest {
         }
     }
 
-    @Nested
-    @Story("Options Validation")
-    @DisplayName("transformAndValidateWriterOptions")
-    inner class OptionsValidationTests {
-        fun validEnumProvider(): Stream<Arguments> = Stream.of(
-            Arguments.of(
-                "OutputMode enum directly",
-                mapOf("outputMode" to OutputMode.MULTIPLE_FILES, "outputFileName" to ""),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.outputMode).isEqualTo(OutputMode.MULTIPLE_FILES) }
-            ),
-            Arguments.of(
-                "WriteMode enum directly",
-                mapOf("outputFileName" to "test.json", "writeMode" to WriteMode.OVERWRITE),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.writeMode).isEqualTo(WriteMode.OVERWRITE) }
-            ),
-            Arguments.of(
-                "OutputFormat enum directly",
-                mapOf("outputFileName" to "test.yaml", "format" to OutputFormat.YAML),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.format).isEqualTo(OutputFormat.YAML) }
-            ),
-            Arguments.of(
-                "OutputMode from string (case-insensitive)",
-                mapOf("outputFileName" to "test.json", "outputMode" to "single_file"),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.outputMode).isEqualTo(OutputMode.SINGLE_FILE) }
-            ),
-            Arguments.of(
-                "OutputFormat from string (case-insensitive)",
-                mapOf("outputFileName" to "test.json", "format" to "yaml"),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.format).isEqualTo(OutputFormat.YAML) }
-            )
-        )
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("validEnumProvider")
-        @DisplayName("should accept and parse valid enum values")
-        fun shouldAcceptValidEnumValues(
-            scenario: String,
-            options: Map<String, Any?>,
-            validator: (TestSuiteWriterOptions) -> Unit,
-        ) {
-            val result = transformAndValidateWriterOptions(options)
-            validator(result)
-        }
-
-        fun invalidEnumProvider(): Stream<Arguments> = Stream.of(
-            Arguments.of(
-                "Invalid WriteMode string",
-                mapOf("outputFileName" to "test.json", "writeMode" to "INVALID_MODE"),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.writeMode).isEqualTo(WriteMode.MERGE) }
-            ),
-            Arguments.of(
-                "Invalid OutputMode string",
-                mapOf("outputFileName" to "test.json", "outputMode" to "INVALID_MODE"),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.outputMode).isEqualTo(OutputMode.SINGLE_FILE) }
-            ),
-            Arguments.of(
-                "Invalid OutputFormat string",
-                mapOf("outputFileName" to "test.json", "format" to "INVALID_FORMAT"),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.format).isEqualTo(OutputFormat.JSON) }
-            ),
-            Arguments.of(
-                "Non-string, non-enum OutputMode",
-                mapOf("outputFileName" to "test.json", "outputMode" to 123),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.outputMode).isEqualTo(OutputMode.SINGLE_FILE) }
-            ),
-            Arguments.of(
-                "Non-string, non-enum format",
-                mapOf("outputFileName" to "test.json", "format" to listOf("json")),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.format).isEqualTo(OutputFormat.JSON) }
-            ),
-            Arguments.of(
-                "Null WriteMode",
-                mapOf("outputFileName" to "test.json", "writeMode" to null),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.writeMode).isEqualTo(WriteMode.MERGE) }
-            ),
-            Arguments.of(
-                "Null OutputMode",
-                mapOf("outputFileName" to "test.json", "outputMode" to null),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.outputMode).isEqualTo(OutputMode.SINGLE_FILE) }
-            ),
-            Arguments.of(
-                "Null format",
-                mapOf("outputFileName" to "test.json", "format" to null),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.format).isEqualTo(OutputFormat.JSON) }
-            )
-        )
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("invalidEnumProvider")
-        @DisplayName("should use defaults for invalid enum values")
-        fun shouldUseDefaultsForInvalidEnums(
-            scenario: String,
-            options: Map<String, Any?>,
-            validator: (TestSuiteWriterOptions) -> Unit,
-        ) {
-            val result = transformAndValidateWriterOptions(options)
-            validator(result)
-        }
-
-        fun validBooleanProvider(): Stream<Arguments> = Stream.of(
-            Arguments.of(
-                "preventOverwriteSuites=true from string",
-                mapOf("outputFileName" to "test.json", "preventOverwriteSuites" to "true"),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.preventOverwriteSuites).isTrue() }
-            ),
-            Arguments.of(
-                "preventOverwriteSuites=false from string",
-                mapOf("outputFileName" to "test.json", "preventOverwriteSuites" to "false"),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.preventOverwriteSuites).isFalse() }
-            )
-        )
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("validBooleanProvider")
-        @DisplayName("should parse valid boolean values")
-        fun shouldParseValidBooleanValues(
-            scenario: String,
-            options: Map<String, Any?>,
-            validator: (TestSuiteWriterOptions) -> Unit,
-        ) {
-            val result = transformAndValidateWriterOptions(options)
-            validator(result)
-        }
-
-        fun invalidBooleanProvider(): Stream<Arguments> = Stream.of(
-            Arguments.of(
-                "Invalid boolean string 'yes'",
-                mapOf("outputFileName" to "test.json", "preventOverwriteSuites" to "yes"),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.preventOverwriteSuites).isFalse() }
-            ),
-            Arguments.of(
-                "Invalid boolean string 'no'",
-                mapOf("outputFileName" to "test.json", "preventOverwriteCases" to "no"),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.preventOverwriteCases).isTrue() }
-            ),
-            Arguments.of(
-                "Null preventOverwriteSuites",
-                mapOf("outputFileName" to "test.json", "preventOverwriteSuites" to null),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.preventOverwriteSuites).isFalse() }
-            ),
-            Arguments.of(
-                "Null preventOverwriteCases",
-                mapOf("outputFileName" to "test.json", "preventOverwriteCases" to null),
-                { opts: TestSuiteWriterOptions -> assertThat(opts.preventOverwriteCases).isTrue() }
-            )
-        )
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("invalidBooleanProvider")
-        @DisplayName("should use defaults for invalid boolean values")
-        fun shouldUseDefaultsForInvalidBooleans(
-            scenario: String,
-            options: Map<String, Any?>,
-            validator: (TestSuiteWriterOptions) -> Unit,
-        ) {
-            val result = transformAndValidateWriterOptions(options)
-            validator(result)
-        }
-
-        @Test
-        @DisplayName("should require outputFileName for SINGLE_FILE mode")
-        @Description("Verifies outputFileName validation for SINGLE_FILE mode")
-        fun shouldRequireOutputFileNameForSingleFileMode() {
-            assertThatThrownBy {
-                transformAndValidateWriterOptions(mapOf("outputMode" to "SINGLE_FILE"))
-            }
-                .isInstanceOf(IllegalArgumentException::class.java)
-                .hasMessage("generatorOptions['outputFileName'] is required for SINGLE_FILE mode but was not provided.")
-
-            assertThatThrownBy {
-                transformAndValidateWriterOptions(mapOf("outputMode" to "SINGLE_FILE", "outputFileName" to "   "))
-            }
-                .isInstanceOf(IllegalArgumentException::class.java)
-                .hasMessage("generatorOptions['outputFileName'] is required for SINGLE_FILE mode but was not provided.")
-        }
-
-        @Test
-        @DisplayName("should allow empty outputFileName for MULTIPLE_FILES mode")
-        fun shouldAllowEmptyOutputFileNameForMultipleFilesMode() {
-            val options = transformAndValidateWriterOptions(
-                mapOf(
-                    "outputMode" to "MULTIPLE_FILES",
-                    "outputFileName" to "",
-                )
-            )
-
-            assertThat(options.outputFileName).isEmpty()
-            assertThat(options.outputMode).isEqualTo(OutputMode.MULTIPLE_FILES)
-        }
-
-        fun invalidTypeProvider(): Stream<Arguments> = Stream.of(
-            Arguments.of(
-                "Invalid writeMode type (integer)",
-                mapOf("outputFileName" to "test.json", "writeMode" to 123),
-                "Invalid 'writeMode' option: '123'. Expected enum name or string."
-            ),
-            Arguments.of(
-                "Invalid preventOverwriteSuites type (list)",
-                mapOf("outputFileName" to "test.json", "preventOverwriteSuites" to listOf("invalid")),
-                "Invalid 'preventOverwriteSuites' option: '[invalid]'. Expected boolean or string."
-            ),
-            Arguments.of(
-                "Invalid preventOverwriteCases type (map)",
-                mapOf("outputFileName" to "test.json", "preventOverwriteCases" to mapOf("invalid" to true)),
-                "Invalid 'preventOverwriteCases' option: '{invalid=true}'. Expected boolean or string."
-            ),
-            Arguments.of(
-                "Invalid protectedTestCaseFields type (integer)",
-                mapOf("outputFileName" to "test.json", "protectedTestCaseFields" to 12345),
-                "Invalid 'protectedTestCaseFields' option: '12345'. Expected list or comma-separated string."
-            )
-        )
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("invalidTypeProvider")
-        @DisplayName("should throw for invalid option types")
-        fun shouldThrowForInvalidTypes(
-            scenario: String,
-            options: Map<String, Any?>,
-            expectedMessage: String,
-        ) {
-            assertThatThrownBy {
-                transformAndValidateWriterOptions(options)
-            }
-                .isInstanceOf(IllegalArgumentException::class.java)
-                .hasMessage(expectedMessage)
-        }
-
-        fun protectedFieldsParsingProvider(): Stream<Arguments> = Stream.of(
-            Arguments.of(
-                "Collection with comma-separated values",
-                listOf("name", "method,path", "  queryParams  "),
-                setOf("name", "method", "path", "queryParams")
-            ),
-            Arguments.of(
-                "Comma-separated string",
-                "body, expectedBody , expectedStatusCode",
-                setOf("body", "expectedBody", "expectedStatusCode")
-            ),
-            Arguments.of(
-                "String with empty values filtered",
-                "headers,,  ,cookie",
-                setOf("headers", "cookie")
-            )
-        )
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("protectedFieldsParsingProvider")
-        @DisplayName("should parse protectedTestCaseFields correctly")
-        fun shouldParseProtectedTestCaseFields(
-            scenario: String,
-            input: Any?,
-            expected: Set<String>,
-        ) {
-            val options = transformAndValidateWriterOptions(
-                mapOf(
-                    "outputFileName" to "test.json",
-                    "protectedTestCaseFields" to input,
-                )
-            )
-
-            assertThat(options.protectedTestCaseFields).containsExactlyInAnyOrderElementsOf(expected)
-        }
-
-        @Test
-        @DisplayName("should handle indent configuration")
-        fun shouldHandleIndentConfiguration() {
-            // Custom indent
-            val customIndent = transformAndValidateWriterOptions(
-                mapOf("outputFileName" to "test.json", "indent" to "\t")
-            )
-            assertThat(customIndent.indent).isEqualTo("\t")
-
-            // Default indent when not provided
-            val defaultIndent = transformAndValidateWriterOptions(
-                mapOf("outputFileName" to "test.json")
-            )
-            assertThat(defaultIndent.indent).isEqualTo("    ")
-
-            // Default indent when null
-            val nullIndent = transformAndValidateWriterOptions(
-                mapOf("outputFileName" to "test.json", "indent" to null)
-            )
-            assertThat(nullIndent.indent).isEqualTo("    ")
-        }
-
-        @Test
-        @DisplayName("should reject invalid field names in protectedTestCaseFields")
-        @Description("Invalid field names should throw IllegalArgumentException with helpful message")
-        fun shouldRejectInvalidFieldNamesInProtectedTestCaseFields() {
-            assertThatThrownBy {
-                transformAndValidateWriterOptions(
-                    mapOf(
-                        "outputFileName" to "test.json",
-                        "protectedTestCaseFields" to "invalidField",
-                    )
-                )
-            }
-                .isInstanceOf(IllegalArgumentException::class.java)
-                .hasMessageContaining("Invalid field name(s) in 'protectedTestCaseFields': [invalidField]")
-                .hasMessageContaining("Valid fields are:")
-        }
-
-        @Test
-        @DisplayName("should reject multiple invalid field names")
-        @Description("Multiple invalid field names should all be reported")
-        fun shouldRejectMultipleInvalidFieldNames() {
-            assertThatThrownBy {
-                transformAndValidateWriterOptions(
-                    mapOf(
-                        "outputFileName" to "test.json",
-                        "protectedTestCaseFields" to "foo, bar, name, baz",
-                    )
-                )
-            }
-                .isInstanceOf(IllegalArgumentException::class.java)
-                .hasMessageContaining("[bar, baz, foo]")
-        }
-
-        @Test
-        @DisplayName("should accept all valid TestCase field names")
-        @Description("All TestCase fields should be accepted")
-        fun shouldAcceptAllValidTestCaseFieldNames() {
-            val allFields = listOf(
-                "name", "method", "path", "queryParams", "pathParams", "headers",
-                "cookie", "securityValues", "body", "requestBodyMediaType",
-                "expectedBody", "responseBodyMediaType", "needToComplete",
-                "expectedStatusCode", "rule",
-            )
-
-            val options = transformAndValidateWriterOptions(
-                mapOf(
-                    "outputFileName" to "test.json",
-                    "protectedTestCaseFields" to allFields,
-                )
-            )
-
-            assertThat(options.protectedTestCaseFields).containsExactlyInAnyOrderElementsOf(allFields.toSet())
-        }
-
-        @Test
-        @DisplayName("should accept empty protectedTestCaseFields")
-        @Description("Empty list should be valid")
-        fun shouldAcceptEmptyProtectedTestCaseFields() {
-            val options = transformAndValidateWriterOptions(
-                mapOf(
-                    "outputFileName" to "test.json",
-                    "protectedTestCaseFields" to emptyList<String>(),
-                )
-            )
-
-            assertThat(options.protectedTestCaseFields).isEmpty()
-        }
-    }
-
     // --- Helper methods ---
 
-    private fun readAggregatedFile(file: File, format: OutputFormat): Map<String, TestSuite> {
-        val mapper = if (format == OutputFormat.YAML) yamlMapper else jsonMapper
-        return mapper.readValue(file)
-    }
+    private fun readAggregatedFile(file: File, format: OutputFormat): Map<String, TestSuite> = mapperFor(format).readValue(file)
 
-    private fun readSuiteFile(file: File, format: OutputFormat): TestSuite {
-        val mapper = if (format == OutputFormat.YAML) yamlMapper else jsonMapper
-        return mapper.readValue(file)
-    }
+    private fun readSuiteFile(file: File, format: OutputFormat): TestSuite = mapperFor(format).readValue(file)
+
+    private fun mapperFor(format: OutputFormat): ObjectMapper = if (format == OutputFormat.YAML) yamlMapper else jsonMapper
 
     private fun loadExpectedAggregatedResource(resourceName: String): Map<String, TestSuite> {
         val resourcePath = "writer/$resourceName"
@@ -2522,6 +2158,443 @@ internal class TestSuiteWriterTest {
         val resource = javaClass.classLoader.getResource(resourcePath)
             ?: throw IllegalArgumentException("Resource not found: $resourcePath")
         return resource.readText()
+    }
+
+    @Nested
+    @Story("File format")
+    @DisplayName("File format")
+    inner class FileFormatTests {
+
+        private val exampleCase = TestCase(
+            name = "Example",
+            method = "GET",
+            path = "/users",
+            expectedBody = mapOf("id" to 1),
+            expectedStatusCode = 400,
+        )
+        private val assertedCase = exampleCase.copy(name = "Asserted", expectedBodyKind = ExpectedBodyKind.ASSERTION)
+        private val bodyKindSuite = TestSuite("/users", "GET", "getUser", listOf(exampleCase, assertedCase))
+
+        private fun caseJson(name: String, optionalFields: String = ""): String =
+            """{"name":"$name","method":"GET","path":"/users","queryParams":{},"pathParams":{},"headers":[],"cookie":[],""" +
+                """"securityValues":{"queryParams":{},"headers":[],"cookie":[],"other":{}},"body":null,"requestBodyMediaType":null,""" +
+                """"expectedBody":{"id":1},"responseBodyMediaType":null,"needToComplete":false,"expectedStatusCode":400,"rule":null$optionalFields}"""
+
+        private val bodyKindSuiteJson = """{"path":"/users","method":"GET","operationName":"getUser","testCases":[""" +
+            """${caseJson("Asserted", ""","expectedBodyKind":"ASSERTION"""")},${caseJson("Example")}]}"""
+
+        private fun compactJson(file: File): String = jsonMapper.readTree(file).toString()
+
+        @Test
+        @DisplayName("SINGLE_FILE is a map of suites and names expectedBodyKind only for asserted bodies")
+        fun singleFileShape(@TempDir tempDir: Path) {
+            TestSuiteWriter(tempDir.toFile(), mapOf("outputFileName" to "suites.json")).generateTests(listOf(bodyKindSuite))
+
+            assertThat(compactJson(tempDir.resolve("suites.json").toFile())).isEqualTo("""{"getUser":$bodyKindSuiteJson}""")
+        }
+
+        @Test
+        @DisplayName("MULTIPLE_FILES holds one suite per file and names expectedBodyKind only for asserted bodies")
+        fun multipleFilesShape(@TempDir tempDir: Path) {
+            TestSuiteWriter(tempDir.toFile(), mapOf("outputMode" to "MULTIPLE_FILES")).generateTests(listOf(bodyKindSuite))
+
+            assertThat(compactJson(tempDir.resolve("getUser.json").toFile())).isEqualTo(bodyKindSuiteJson)
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(OutputFormat::class)
+        @DisplayName("MERGE reads a missing expectedBodyKind and an explicit EXAMPLE alike and keeps ASSERTION")
+        fun mergeKeepsBodyKinds(format: OutputFormat, @TempDir tempDir: Path) {
+            val file = tempDir.resolve("suites.${format.name.lowercase()}").toFile()
+            // The plain mapper writes every field, including the explicit default.
+            mapperFor(format).writeValue(file, mapOf("getUser" to bodyKindSuite))
+
+            TestSuiteWriter(tempDir.toFile(), mergeSingleFileOptions(file.name, format)).generateTests(bodyKindSuite)
+
+            assertThat(mapperFor(format).readTree(file).at("/getUser/testCases").associate { it["name"].asText() to it["expectedBodyKind"]?.asText() })
+                .isEqualTo(mapOf("Example" to null, "Asserted" to "ASSERTION"))
+            assertThat(readAggregatedFile(file, format)).isEqualTo(mapOf("getUser" to bodyKindSuite))
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(OutputFormat::class)
+        @DisplayName("MERGE keeps every digit of decimal values")
+        fun mergeKeepsDecimalDigits(format: OutputFormat, @TempDir tempDir: Path) {
+            val amount = BigDecimal("12345678901234567890.1234567890")
+            val file = tempDir.resolve("suites.${format.name.lowercase()}").toFile()
+            val suite = getUserSuite.copy(testCases = listOf(exampleCase.copy(body = mapOf("amount" to amount))))
+
+            repeat(2) { TestSuiteWriter(tempDir.toFile(), mergeSingleFileOptions(file.name, format)).generateTests(suite) }
+
+            assertThat(file.readText()).containsOnlyOnce(amount.toPlainString())
+        }
+
+        private fun mergeSingleFileOptions(outputFileName: String, format: OutputFormat): Map<String, Any> = mapOf(
+            "outputFileName" to outputFileName,
+            "outputMode" to "SINGLE_FILE",
+            "writeMode" to "MERGE",
+            "format" to format.name,
+        )
+
+        @Test
+        @DisplayName("should handle very large indent strings safely")
+        fun shouldHandleLargeIndentSafely(@TempDir tempDir: Path) {
+            val largeIndent = " ".repeat(1024)
+            val outputFile = tempDir.resolve("indented.json").toFile()
+            val options = mapOf("outputFileName" to "indented.json", "indent" to largeIndent)
+
+            TestSuiteWriter(tempDir.toFile(), options).generateTests(getUserSuite)
+
+            assertThat(readAggregatedFile(outputFile, OutputFormat.JSON).keys).containsExactly("getUser")
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(OutputFormat::class)
+        @DisplayName("should merge a map whose operation names equal TestSuite field names")
+        fun shouldMergeOperationsNamedLikeTestSuiteFields(format: OutputFormat, @TempDir tempDir: Path) {
+            val outputFile = tempDir.resolve("test-suites.${format.name.lowercase()}").toFile()
+            val existing = listOf("method", "operationName", "path", "testCases").associateWith { name ->
+                TestSuite("/$name", "GET", name, listOf(TestCase(name = "Edited", method = "GET", path = "/$name", expectedStatusCode = 299)))
+            }
+            mapperFor(format).writeValue(outputFile, existing)
+
+            TestSuiteWriter(tempDir.toFile(), mergeSingleFileOptions(outputFile.name, format)).generateTests(getUserSuite)
+
+            assertThat(readAggregatedFile(outputFile, format))
+                .isEqualTo(existing + ("getUser" to getUserSuite.copy(testCases = getUserSuite.testCases.sortedBy { it.name })))
+        }
+
+        @Test
+        @DisplayName("should merge YAML suite files larger than SnakeYAML default 3 MiB code point limit on a second run")
+        fun shouldMergeLargeYamlFileAboveThreeMibLimit(@TempDir tempDir: Path) {
+            val outputFileName = "large-suites.yaml"
+            val outputFile = tempDir.resolve(outputFileName).toFile()
+            val payload = "x".repeat(40_000)
+            val largeCases = (1..90).map { i ->
+                TestCase(
+                    name = "Large Case $i",
+                    method = "POST",
+                    path = "/items",
+                    body = mapOf("payload" to payload),
+                    expectedStatusCode = 400,
+                )
+            }
+            val largeSuite = TestSuite(
+                path = "/items",
+                method = "POST",
+                operationName = "createItem",
+                testCases = largeCases,
+            )
+            val options = mapOf(
+                "outputFileName" to outputFileName,
+                "outputMode" to "SINGLE_FILE",
+                "writeMode" to "MERGE",
+                "format" to "YAML",
+            )
+
+            TestSuiteWriter(tempDir.toFile(), options).generateTests(listOf(largeSuite))
+            assertThat(outputFile.length()).isGreaterThan(3_145_728L)
+
+            TestSuiteWriter(tempDir.toFile(), options).generateTests(listOf(largeSuite, getUserSuite))
+
+            val merged = TestSuiteWriter(tempDir.toFile(), options)
+            assertThat(outputFile.length()).isGreaterThan(3_145_728L)
+            merged.generateTests(listOf(getUserSuite))
+            assertThat(outputFile.readText()).contains("createItem").contains("getUser")
+        }
+
+        @Test
+        @DisplayName("should abort MERGE on trailing JSON tokens or multi-document YAML without overwriting")
+        fun shouldAbortMergeOnTrailingTokensWithoutOverwriting(@TempDir tempDir: Path) {
+            val cases = listOf(
+                Triple(
+                    "concatenated-json",
+                    OutputFormat.JSON,
+                    """{"a":{"path":"/a","method":"GET","operationName":"a","testCases":[]}}""" +
+                        """{"b":{"path":"/b","method":"GET","operationName":"b","testCases":[]}}""",
+                ),
+                Triple(
+                    "stray-closing-brace-json",
+                    OutputFormat.JSON,
+                    """{} , "stray": true""",
+                ),
+                Triple(
+                    "multi-document-yaml",
+                    OutputFormat.YAML,
+                    "---\n{}\n---\nextra:\n  path: /x\n  method: GET\n  operationName: extra\n  testCases: []\n",
+                ),
+            )
+
+            for ((name, format, content) in cases) {
+                val subDir = tempDir.resolve(name).toFile().apply { mkdirs() }
+                val ext = format.name.lowercase()
+                val fileName = "test-suites.$ext"
+                val outputFile = subDir.resolve(fileName)
+                outputFile.writeText(content)
+
+                val options = mapOf(
+                    "outputFileName" to fileName,
+                    "outputMode" to "SINGLE_FILE",
+                    "writeMode" to "MERGE",
+                    "format" to format.name,
+                )
+
+                assertThatThrownBy {
+                    TestSuiteWriter(subDir, options).generateTests(getUserSuite)
+                }
+                    .isInstanceOf(IllegalStateException::class.java)
+                    .hasMessageContaining("Failed to read existing test-suite file")
+
+                assertThat(outputFile.readText()).isEqualTo(content)
+            }
+        }
+
+        @Test
+        @DisplayName("should abort MERGE on duplicate JSON or YAML keys at any level")
+        fun shouldAbortMergeOnDuplicateKeysWithoutOverwriting(@TempDir tempDir: Path) {
+            val cases = listOf(
+                Triple(
+                    "duplicate-field-json",
+                    OutputFormat.JSON,
+                    """{"getUser":{"path":"/users","path":"/other","method":"GET","operationName":"getUser","testCases":[]}}""",
+                ),
+                Triple(
+                    "duplicate-operation-json",
+                    OutputFormat.JSON,
+                    """{"getUser":{"path":"/users","method":"GET","operationName":"getUser","testCases":[]},""" +
+                        """"getUser":{"path":"/other","method":"GET","operationName":"getUser","testCases":[]}}""",
+                ),
+                Triple(
+                    "duplicate-operation-yaml",
+                    OutputFormat.YAML,
+                    "getUser:\n  path: /users\n  method: GET\n  operationName: getUser\n  testCases: []\n" +
+                        "getUser:\n  path: /other\n  method: GET\n  operationName: getUser\n  testCases: []\n",
+                ),
+            )
+
+            for ((name, format, content) in cases) {
+                val subDir = tempDir.resolve(name).toFile().apply { mkdirs() }
+                val ext = format.name.lowercase()
+                val fileName = "test-suites.$ext"
+                val outputFile = subDir.resolve(fileName)
+                outputFile.writeText(content)
+
+                val options = mapOf(
+                    "outputFileName" to fileName,
+                    "outputMode" to "SINGLE_FILE",
+                    "writeMode" to "MERGE",
+                    "format" to format.name,
+                    "preventOverwriteSuites" to true,
+                )
+
+                assertThatThrownBy {
+                    TestSuiteWriter(subDir, options).generateTests(getUserSuite)
+                }
+                    .isInstanceOf(IllegalStateException::class.java)
+                    .hasMessageContaining("Failed to read existing test-suite file")
+
+                assertThat(outputFile.readText()).isEqualTo(content)
+            }
+        }
+
+        @Test
+        @DisplayName("should abort MERGE in MULTIPLE_FILES mode when two existing files own the same operationName")
+        fun shouldAbortMergeOnDuplicateOperationOwnershipAcrossFiles(@TempDir tempDir: Path) {
+            val editedCase = TestCase(
+                name = "User Edited Case",
+                method = "GET",
+                path = "/users/{id}",
+                expectedStatusCode = 200,
+            )
+            val editedSuite = getUserSuite.copy(testCases = listOf(editedCase))
+            val backupSuite = getUserSuite.copy(testCases = emptyList())
+
+            val primaryFile = tempDir.resolve("getUser.json").toFile()
+            val backupFile = tempDir.resolve("getUser_backup.json").toFile()
+            jsonMapper.writeValue(primaryFile, editedSuite)
+            jsonMapper.writeValue(backupFile, backupSuite)
+            val primaryBefore = primaryFile.readText()
+            val backupBefore = backupFile.readText()
+
+            val options = mapOf(
+                "outputMode" to "MULTIPLE_FILES",
+                "writeMode" to "MERGE",
+                "format" to "JSON",
+                "preventOverwriteCases" to true,
+            )
+
+            assertThatThrownBy {
+                TestSuiteWriter(tempDir.toFile(), options).generateTests(getUserSuite)
+            }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("Duplicate operationName 'getUser'")
+                .hasMessageContaining("getUser.json")
+                .hasMessageContaining("getUser_backup.json")
+
+            assertThat(primaryFile.readText()).isEqualTo(primaryBefore)
+            assertThat(backupFile.readText()).isEqualTo(backupBefore)
+        }
+
+        @Test
+        @DisplayName("MULTIPLE_FILES MERGE updates a renamed file in place instead of writing the suite twice")
+        fun shouldKeepSuiteInRenamedFile(@TempDir tempDir: Path) {
+            val renamedFile = tempDir.resolve("users-get.json").toFile()
+            val edited = getUserSuite.copy(testCases = listOf(getUserSuite.testCases.first().copy(name = "Manual case")))
+            jsonMapper.writeValue(renamedFile, edited)
+            val options = mapOf("outputMode" to "MULTIPLE_FILES", "writeMode" to "MERGE")
+
+            repeat(2) { TestSuiteWriter(tempDir.toFile(), options).generateTests(listOf(createUserSuite, getUserSuite)) }
+
+            assertThat(tempDir.toFile().list()).containsExactlyInAnyOrder("createUser.json", "users-get.json")
+            assertThat(readSuiteFile(renamedFile, OutputFormat.JSON).testCases.map { it.name })
+                .containsExactly("Manual case", *getUserSuite.testCases.map { it.name }.toTypedArray())
+        }
+
+        @Test
+        @DisplayName("MERGE warns when a suite name now belongs to another operation, because it keeps the cases of the former one")
+        fun shouldWarnWhenSuiteNameChangesItsOperation(@TempDir tempDir: Path) {
+            val options = mapOf("outputFileName" to "suites.json", "writeMode" to "MERGE")
+            val moved = getUserSuite.copy(path = "/v2/users/{userId}", testCases = getUserSuite.testCases.map { it.copy(path = "/v2/users/{userId}") })
+            TestSuiteWriter(tempDir.toFile(), options).generateTests(listOf(createUserSuite, getUserSuite))
+
+            val (_, logs) = TestLogCapture.capture {
+                TestSuiteWriter(tempDir.toFile(), options).generateTests(listOf(createUserSuite, moved))
+            }
+
+            assertThat(logs.lines().filter { it.startsWith("WARN") }).containsExactly(
+                "WARN  art.galushko.openapi.testgen.generator.writer.TestSuiteWriter - Suite 'getUser' was generated for GET /users/{userId} before " +
+                    "and is now for GET /v2/users/{userId}; the cases that MERGE keeps still call the former operation"
+            )
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = ["./", "suites/", "suites/v1-"])
+        @DisplayName("MULTIPLE_FILES MERGE finds existing files when fileNamePrefix contains folders")
+        fun shouldMergeFilesBelowPrefixFolders(prefix: String, @TempDir tempDir: Path) {
+            val options = mapOf("outputMode" to "MULTIPLE_FILES", "fileNamePrefix" to prefix)
+            val edited = createUserSuite.copy(testCases = listOf(createUserSuite.testCases.first().copy(name = "Added by hand")))
+            TestSuiteWriter(tempDir.toFile(), options).generateTests(listOf(edited))
+
+            TestSuiteWriter(tempDir.toFile(), options).generateTests(listOf(createUserSuite))
+
+            val merged = readSuiteFile(tempDir.resolve("${prefix}createUser.json").toFile(), OutputFormat.JSON)
+            assertThat(merged.testCases).containsExactlyInAnyOrderElementsOf(edited.testCases + createUserSuite.testCases)
+        }
+
+        @Test
+        @DisplayName("MERGE aborts on YAML aliases instead of writing their names as strings")
+        fun shouldAbortMergeOnYamlAliases(@TempDir tempDir: Path) {
+            val file = tempDir.resolve("suites.yaml").toFile()
+            val content = """
+                getUser:
+                  path: /users
+                  method: GET
+                  operationName: getUser
+                  testCases:
+                    - name: Case
+                      method: GET
+                      path: /users
+                      body: &request { k: v }
+                      expectedBody: *request
+            """.trimIndent()
+            file.writeText(content)
+            val options = mapOf("outputFileName" to "suites.yaml", "format" to "YAML")
+
+            assertThatThrownBy { TestSuiteWriter(tempDir.toFile(), options).generateTests(listOf(createUserSuite)) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("aborting to avoid overwriting existing content")
+                .hasMessageContaining("YAML alias '*request' is not supported; replace it with the value it refers to")
+            assertThat(file.readText()).isEqualTo(content)
+        }
+
+        fun invalidStatusCodes(): List<Arguments> = OutputFormat.entries.flatMap { format ->
+            listOf("202.7", "null", "\"0202\"", "\"202\"", "\"\"").map { statusCode -> Arguments.of(format, statusCode) }
+        }
+
+        @ParameterizedTest(name = "{0} {1}")
+        @MethodSource("invalidStatusCodes")
+        @DisplayName("MERGE aborts on status codes that are not integers")
+        fun shouldAbortMergeOnInvalidStatusCodes(format: OutputFormat, statusCode: String, @TempDir tempDir: Path) {
+            val file = tempDir.resolve("suites.${format.name.lowercase()}").toFile()
+            // The YAML reader accepts JSON syntax
+            val content = """{"getUser": {"path": "/users", "method": "GET", "operationName": "getUser", "testCases": [""" +
+                """{"name": "Case", "method": "GET", "path": "/users", "expectedStatusCode": $statusCode}]}}"""
+            file.writeText(content)
+
+            assertThatThrownBy {
+                TestSuiteWriter(tempDir.toFile(), mergeSingleFileOptions(file.name, format)).generateTests(listOf(createUserSuite))
+            }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("aborting to avoid overwriting existing content")
+            assertThat(file.readText()).isEqualTo(content)
+        }
+
+        @Test
+        @DisplayName("indent and protectedTestCaseFields reject values that would break the file or its protection")
+        fun shouldRejectUnusableOptionValues(@TempDir tempDir: Path) {
+            fun writerWith(option: String, value: Any) =
+                TestSuiteWriter(tempDir.toFile(), mapOf("outputFileName" to "suites.json", option to value))
+
+            assertThatThrownBy { writerWith("indent", "2") }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage("Invalid 'indent' option: '2'. Expected spaces or tabs.")
+            assertThatThrownBy { writerWith("protectedTestCaseFields", listOf("body", 1)) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage("Invalid 'protectedTestCaseFields' option: '[body, 1]'. Expected list of strings or comma-separated string.")
+        }
+
+        @ParameterizedTest(name = "file holds operation \"{0}\"")
+        @ValueSource(strings = ["other", ""])
+        @DisplayName("MULTIPLE_FILES MERGE aborts before writing when the target file holds another suite")
+        fun shouldAbortMergeWhenTargetFileHoldsAnotherSuite(heldOperation: String, @TempDir tempDir: Path) {
+            val targetFile = tempDir.resolve("getUser.json").toFile()
+            jsonMapper.writeValue(targetFile, getUserSuite.copy(operationName = heldOperation.ifEmpty { null }))
+            val before = targetFile.readText()
+            val options = mapOf("outputMode" to "MULTIPLE_FILES", "writeMode" to "MERGE")
+
+            assertThatThrownBy {
+                TestSuiteWriter(tempDir.toFile(), options).generateTests(listOf(createUserSuite, getUserSuite))
+            }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage(
+                    "Multiple test suites resolve to the same output file '${targetFile.absolutePath}': '$heldOperation' and 'getUser'."
+                )
+
+            assertThat(targetFile.readText()).isEqualTo(before)
+            assertThat(tempDir.toFile().list()).containsExactly("getUser.json")
+        }
+
+        @Test
+        @DisplayName("should abort MERGE in MULTIPLE_FILES mode when outputDir enumeration returns null")
+        fun shouldAbortMergeWhenOutputDirListingFails(@TempDir tempDir: Path) {
+            val nonDirectoryPath = tempDir.resolve("not-a-dir").toFile()
+            nonDirectoryPath.writeText("occupied")
+            val options = mapOf(
+                "outputMode" to "MULTIPLE_FILES",
+                "writeMode" to "MERGE",
+                "format" to "JSON",
+            )
+
+            val writer = TestSuiteWriter(nonDirectoryPath, options)
+            assertThatThrownBy {
+                writer.generateTests(getUserSuite)
+            }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("Failed to list existing test-suite files")
+
+            assertThat(nonDirectoryPath.readText()).isEqualTo("occupied")
+        }
+    }
+
+    data class CorruptFileCase(
+        val label: String,
+        val outputMode: String,
+        val format: OutputFormat,
+        val fileNamePrefix: String,
+        val corruptFileName: String,
+        val corruptContent: String,
+    ) {
+        override fun toString(): String = label
     }
 }
 

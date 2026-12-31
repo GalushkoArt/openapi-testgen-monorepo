@@ -9,6 +9,28 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Kotlin 2.5 deprecates language version 2.2 (see gradle/libs.versions.toml). The three share one version.
+      - dependency-name: "org.jetbrains.kotlin.jvm"
+        versions: ["[2.5,)"]
+      - dependency-name: "org.jetbrains.kotlin.plugin.spring"
+        versions: ["[2.5,)"]
+      - dependency-name: "org.jetbrains.kotlin:kotlin-gradle-plugin"
+        versions: ["[2.5,)"]
+      # Known OAS 3.1 $defs + $id regression (swagger-parser#2331); re-evaluate on 2.1.50+.
+      - dependency-name: "io.swagger.parser.v3:*"
+        versions: [">= 2.1.43, <= 2.1.49"]
+      # Stay on Jackson 2.x / swagger-core 2.2.x until swagger-parser supports Jackson 3.
+      - dependency-name: "io.swagger.core.v3:*"
+        versions: [">= 3.0.0"]
+      - dependency-name: "com.fasterxml.jackson*"
+        versions: [">= 3.0.0"]
+      # Spring Boot 3 samples intentionally stay on 3.5.x with managed RestAssured 5.5.x
+      # (dedicated Spring Boot 4 + RestAssured 7 samples live under samples/*-spring-boot-4-*).
+      - dependency-name: "org.springframework.boot*"
+        versions: [">= 4.0.0"]
+      - dependency-name: "io.rest-assured:*"
+        versions: [">= 6.0.0"]
 
   - package-ecosystem: github-actions
     directory: /

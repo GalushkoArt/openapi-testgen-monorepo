@@ -1,116 +1,83 @@
 ---
 name: project-docs
-description: Create and maintain project documentation from actual source code. Use this skill whenever the user mentions writing, creating, or updating docs — including site docs (`docs/`), repo docs (`README.md`, `CLAUDE.md`), module pages, how-to guides, or navigation sync. Also use when user references DOCS_MAP.md, mkdocs.yml, or asks to document a feature, module, or API.
+description: Create and maintain project documentation from actual source code. Use this skill whenever the user mentions writing, creating, or updating docs, including site docs (`docs/`), repo docs (`README.md`, `CLAUDE.md`), module pages, how-to guides, or navigation sync. Also use when user references DOCS_MAP.md, mkdocs.yml, or asks to document a feature, module, or API.
 ---
 
-# Project Documentation
+# Project documentation
 
-Write accurate documentation derived from source code. Every claim in a doc page — class names, method signatures, default values, CLI flags, config keys — must be verified against the actual code before writing.
+Write accurate, concise documentation derived from actual source code. Verify every class name, method signature, default value, CLI flag, config key, and `jq` or shell command against the code before writing.
 
-## Step 1: Read the Code
+## Step 1: Read the code
 
-Before writing or editing any documentation, read the relevant source code. This is the most important step because READMEs and existing docs can be stale or wrong.
+Read the authoritative files before editing any page:
 
-**What to read (pick what applies):**
-- Source files: `<module>/src/main/kotlin/**/*.kt` for classes, APIs, method signatures
-- Public API surface: `<module>/api/<module>.api` for exported symbols
-- Build config: `<module>/build.gradle.kts` for dependency coordinates and module name
-- Tests: `<module>/src/test/kotlin/**/*.kt` for real usage patterns and expected behavior
-- CLI flags: `cli/src/main/kotlin/**/Main.kt` for picocli-annotated options
+- `<module>/src/main/kotlin/**/*.kt` for classes, signatures, defaults, and behavior
+- `<module>/api/<module>.api` for exported public API
+- `<module>/build.gradle.kts` for coordinates and module dependencies
+- `<module>/src/test/kotlin/**/*.kt` for real usage and output snapshots
+- `cli/src/main/kotlin/**/Main.kt` for CLI flags and exit codes
 
-**Verify, don't trust:**
-- READMEs may have wrong class names, stale defaults, or missing parameters
-- Existing docs may reference renamed or removed APIs
-- Import paths matter: check whether classes are top-level or nested (read the actual file, check the `package` declaration and class declaration scope)
+Do not trust existing READMEs or neighboring docs when verifying facts.
 
-Build a mental model of what the code actually does before writing a single line of documentation.
+## Step 2: Check existing pages and avoid duplication
 
-## Step 2: Check What Already Exists
+Read `DOCS_MAP.md` and `mkdocs.yml` to see where each fact lives.
 
-Read `DOCS_MAP.md` and scan `mkdocs.yml` nav to understand what's already documented. Then read any existing pages that cover related topics.
+- Keep one canonical page per fact and cross-link with relative paths (`[Topic](../path.md#anchor)`).
+- Never duplicate full option tables, full CLI command boilerplate, or module inventories across pages.
+- Preserve published page URLs and inbound `#anchor` IDs (including external README links and quoted error headings in `troubleshooting.md`).
 
-**Before creating a new page**, verify:
-- No existing page already covers this topic (check `DOCS_MAP.md`)
-- No existing page has a section that should be expanded instead of creating a new page
+## Step 3: Write the documentation
 
-**Before updating an existing page**, verify:
-- The page actually needs changes — compare the current docs content against the source code you read in Step 1
-- If the docs already match the code, don't change anything. Making unnecessary edits risks introducing regressions
-
-**Deduplication rule:** Each piece of information should live in exactly one place. When another page already covers something (e.g., distribution-settings.md covers config options, rules-catalog.md covers built-in rules), link to it instead of repeating it. Use the pattern `[Topic name](../relative/path.md)` or `[Topic name](../relative/path.md#anchor)`.
-
-## Step 3: Write the Documentation
-
-### Page placement
-
-Pick the category based on what the reader needs to do:
+### Placement
 
 | Category | Path | Reader goal |
-|----------|------|-------------|
-| Tutorials | `getting-started/` | Get first success |
-| Task guides | `how-to/` | Solve a specific problem |
-| Explanation | `concepts/` | Understand why/how |
-| Lookup | `reference/` | Find a setting, flag, or SPI |
-| Module docs | `modules/` | Understand a module's API and role |
-| Contributor | `contributing/` | Contribute to the project |
-
-For repo-level docs (`README.md`, `CLAUDE.md`, `AGENTS.md`, `<module>/README.md`), edit the file directly without mkdocs.yml changes.
+|---|---|---|
+| Tutorials | `getting-started/` | Complete a first run |
+| Task guides | `how-to/` | Solve one task |
+| Explanation | `concepts/` | Understand design and limits |
+| Lookup | `reference/` | Find keys, flags, types, or SPI |
+| Module docs | `modules/` | Embed or understand one module |
+| Samples | `samples/` | Inspect runnable project examples |
+| Contributor | `contributing/` | Build, test, and release |
 
 ### Required frontmatter
 
-Every site page under `docs/` (except `docs/includes/**`) needs:
+Every site page listed in `mkdocs.yml` `nav:` requires:
 
 ```yaml
 ---
-description: What the reader will learn or do on this page (1–4 sentences).
+description: What the reader will learn or do on this page (1 to 3 sentences).
 ---
-
-# Page Title
 ```
 
-### Structure rules
+### Style and token efficiency
 
-- Keep headings flat: h1 for the page title, h2 for major sections, h3 only when genuinely needed. Avoid h4+.
-- Pages can be long — a single comprehensive page is better than many thin pages that force readers to jump around.
-- Start with "when to use this" or "what this covers" so readers can bail early if it's not what they need.
-- End with a "Related docs" section linking to connected pages.
+- Use sentence-case headings (`#`, `##`, `###`; avoid `####` unless needed).
+- Use active voice, plain words, and short sentences. Avoid filler, em dashes in prose, decorative emojis, and generic intros or conclusions.
+- Keep table cells short (under ~100 characters) so `mkdocs-llmstxt` does not emit wide padding; put multi-sentence notes below the table.
+- Prefer compact tables (`Setting`, `Default`, `Description`) over repeated bold-label bullet lists.
+- Show delta snippets in task guides once a full example is shown.
+- Limit `Related docs` at the end of a page to at most three links not already linked in the body.
+- Use Kotlin language tags (` ```kotlin `), runnable examples, and verified `jq` queries.
 
-### Content rules
+## Step 4: Sync navigation and validate
 
-- Every code example must be derived from actual source code — correct class names, correct import paths, correct method signatures, correct default values.
-- Show Kotlin code blocks with language tag: ` ```kotlin `
-- Use admonitions sparingly: `!!! note` for important context, `!!! warning` for gotchas, `!!! tip` for shortcuts.
-- Active voice: "Configure the generator" not "The generator can be configured".
-- When documenting options/settings, use a table with columns: Name, Type/Default, Description.
+1. If you added a page, add it to `mkdocs.yml` under `nav:`.
+2. Sync the changelog copy (`./gradlew docsSyncChangelog`) if `CHANGELOG.md` changed, then regenerate and verify `DOCS_MAP.md`:
+   ```bash
+   ./gradlew docsSyncChangelog
+   .gradle/docs-python/bin/python3 skills/project-docs/scripts/sync_docs_map.py
+   .gradle/docs-python/bin/python3 skills/project-docs/scripts/sync_docs_map.py --check
+   ```
+3. Run `./gradlew docsBuild` (never bare `mkdocs build`). `mkdocs.yml` enforces strict mode with anchor validation (`validation.links.anchors: warn`).
+4. Validate `context7.json` rules against the 255-character schema limit (`jq -e 'all(.rules[]; length <= 255)' context7.json`).
 
-### Outline by doc type
+## Verification checklist
 
-| Doc type | Sections |
-|----------|----------|
-| **Getting started** | Prerequisites → Steps → Verify output → Next steps |
-| **How-to** | Goal → Prerequisites → Steps → Examples → Related docs |
-| **Concepts** | What/why → How it works → Key components → Trade-offs → Related docs |
-| **Reference** | What this covers → Options table → Defaults → Examples → Related docs |
-| **Modules** | Purpose → When to use → Depends on / Used by → Installation → Key types and API → Usage examples → Related docs |
-
-## Step 4: Update Navigation
-
-If you created a new page:
-1. Add it to `mkdocs.yml` under `nav:` in the correct section
-2. Run `python3 skills/project-docs/scripts/sync_docs_map.py` to regenerate `DOCS_MAP.md`
-
-If you only edited an existing page, run the check to make sure nothing drifted:
-```bash
-python3 skills/project-docs/scripts/sync_docs_map.py --check
-```
-
-## Verification Checklist
-
-Before finishing:
-- [ ] Every class name, method signature, and default value in the docs matches the source code
-- [ ] Import paths reference the correct package (top-level vs. nested classes verified)
-- [ ] Code examples would compile against the actual API
-- [ ] No content is duplicated from other docs pages — cross-links used instead
+- [ ] Every class name, signature, flag, key, and default matches source code
+- [ ] Code examples and shell/`jq` snippets are valid against `test-suite-writer` output
+- [ ] No duplicated tables or boilerplate; cross-links point to canonical pages
 - [ ] Frontmatter `description` is present on all site pages
-- [ ] New pages are in `mkdocs.yml` nav and `DOCS_MAP.md` is in sync
+- [ ] `sync_docs_map.py --check` and `./gradlew docsBuild` pass with zero warnings
 - [ ] Terminology matches `docs/concepts/glossary.md`

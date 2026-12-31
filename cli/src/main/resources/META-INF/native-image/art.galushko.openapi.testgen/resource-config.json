@@ -5,6 +5,8 @@
   }, {
     "pattern":"\\QMETA-INF/services/io.swagger.parser.SwaggerParserExtension\\E"
   }, {
+    "pattern":"\\QMETA-INF/services/io.swagger.v3.parser.core.extensions.SwaggerParserExtension\\E"
+  }, {
     "pattern":"\\QMETA-INF/services/io.swagger.v3.parser.extensions.JsonSchemaParserExtension\\E"
   }, {
     "pattern":"\\QMETA-INF/services/io.swagger.v3.parser.reference.OpenAPIDereferencer\\E"

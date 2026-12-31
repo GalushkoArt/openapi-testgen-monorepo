@@ -41,6 +41,8 @@ public class SchemaExampleValueGeneratorFactory @JvmOverloads constructor(
             includeWriteOnly = settings.includeWriteOnly,
             useSchemaExampleFallback = settings.useSchemaExampleFallback,
             fullExample = settings.fullExample,
+            maxStringLength = settings.maxStringLength,
+            maxArrayItems = settings.maxArrayItems,
         )
         val providers = buildProviders(settings)
         return SchemaExampleValueGenerator(
@@ -99,7 +101,7 @@ public class SchemaExampleValueGeneratorFactory @JvmOverloads constructor(
                 timeSuffixTemplate = settings.dateTime.timeSuffixTemplate,
                 startDateString = settings.dateTime.startDate,
             ),
-            "plain-string" to PlainStringValueProvider(settings.plainString.validChars),
+            "plain-string" to PlainStringValueProvider(settings.plainString.validChars, settings.maxStringLength),
             "number" to NumberValueProvider(),
             "boolean" to BooleanValueProvider(),
         )
@@ -108,12 +110,11 @@ public class SchemaExampleValueGeneratorFactory @JvmOverloads constructor(
             require(id.isNotBlank()) {
                 "SchemaValueProvider id must not be blank (provider=${provider::class.java.name})"
             }
-            val existing = builtIns[id]
+            val existing = builtIns.putIfAbsent(id, provider)
             require(existing == null) {
-                "Schema value provider '$id' already registered by ${existing!!::class.java.name} " +
+                "Schema value provider '$id' already registered by ${existing?.javaClass?.name} " +
                     "and cannot be overridden by ${provider::class.java.name}"
             }
-            builtIns[id] = provider
         }
 
         return builtIns.toMap()

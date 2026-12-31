@@ -14,24 +14,29 @@ allure {
 val catalog: VersionCatalog = the<VersionCatalogsExtension>().named("libs")
 
 // AspectJ weaving powers @Step annotations and allure-assertj interception.
-val aspectjWeaverAgent: Configuration by configurations.creating {
+val aspectjWeaverAgent: Configuration = configurations.create("aspectjWeaverAgent") {
     isCanBeConsumed = false
     isCanBeResolved = true
-    isVisible = false
 }
 
-// Configure Allure results directory and the weaver agent for tests
-tasks.withType<Test>().configureEach {
-    systemProperty(
-        "allure.results.directory",
-        "build/allure-results",
-    )
-    jvmArgumentProviders.add(AspectJWeaverAgentProvider(aspectjWeaverAgent))
+// Configure Allure results directory and the weaver agent for unit tests (skip tasks excluded from coverage,
+// such as external-process CLI smoke tests).
+afterEvaluate {
+    val excludedTasks = the<TestgenQualityExtension>().koverDisabledForTestTasks.get().toSet()
+    tasks.withType<Test>().configureEach {
+        if (name !in excludedTasks) {
+            systemProperty(
+                "allure.results.directory",
+                "build/allure-results",
+            )
+            jvmArgumentProviders.add(AspectJWeaverAgentProvider(aspectjWeaverAgent))
+        }
+    }
 }
 
 dependencies {
     "aspectjWeaverAgent"(catalog.findLibrary("aspectjweaver").get())
-    "testImplementation"(catalog.findLibrary("allure-junit5").get())
+    "testImplementation"(catalog.findLibrary("allure-jupiter").get())
     "testImplementation"(catalog.findLibrary("allure-java-commons").get())
     "testImplementation"(catalog.findLibrary("allure-assertj").get())
     "testImplementation"(catalog.findLibrary("allure-attachments").get())

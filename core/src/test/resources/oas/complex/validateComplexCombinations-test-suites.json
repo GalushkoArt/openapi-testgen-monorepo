@@ -85,90 +85,6 @@
                 "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
             },
             {
-                "name" : "Incorrect Request Body: Object Property allOfAnyOf Object Property optionB Integer Breaking",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "allOfAnyOf" : {
-                        "baseField" : "a",
-                        "optionB" : 1.5
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Missed Required Object Properties errorData",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "id" : "a",
-                        "timestamp" : "2025-05-05T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
                 "name" : "Incorrect Request Body: Object Property anyOfAllOf Missed Required Object Properties id",
                 "method" : "POST",
                 "path" : "/validation/complex-combinations",
@@ -195,90 +111,6 @@
                 "body" : {
                     "anyOfAllOf" : {
                         "successData" : { },
-                        "timestamp" : "2025-05-05T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Missed Required Object Properties id",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "timestamp" : "2025-05-05T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Missed Required Object Properties successData",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "id" : "a",
                         "timestamp" : "2025-05-05T17:32:28Z"
                     }
                 },
@@ -337,91 +169,6 @@
                 "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
             },
             {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Missed Required Object Properties timestamp",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Null For Required Property errorData",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : null,
-                        "id" : "a",
-                        "timestamp" : "2025-05-05T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
                 "name" : "Incorrect Request Body: Object Property anyOfAllOf Null For Required Property id",
                 "method" : "POST",
                 "path" : "/validation/complex-combinations",
@@ -449,92 +196,6 @@
                     "anyOfAllOf" : {
                         "id" : null,
                         "successData" : { },
-                        "timestamp" : "2025-05-05T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Null For Required Property id",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : null,
-                        "timestamp" : "2025-05-05T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Null For Required Property successData",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "id" : "a",
-                        "successData" : null,
                         "timestamp" : "2025-05-05T17:32:28Z"
                     }
                 },
@@ -594,49 +255,6 @@
                 "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
             },
             {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Null For Required Property timestamp",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a",
-                        "timestamp" : null
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
                 "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Five Digit Year DateTime",
                 "method" : "POST",
                 "path" : "/validation/complex-combinations",
@@ -664,49 +282,6 @@
                     "anyOfAllOf" : {
                         "id" : "a",
                         "successData" : { },
-                        "timestamp" : "10917-07-21T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Five Digit Year DateTime",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a",
                         "timestamp" : "10917-07-21T17:32:28Z"
                     }
                 },
@@ -766,49 +341,6 @@
                 "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
             },
             {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Sixty Minutes DateTime",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a",
-                        "timestamp" : "2017-07-21T17:60:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
                 "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Sixty One Seconds DateTime",
                 "method" : "POST",
                 "path" : "/validation/complex-combinations",
@@ -836,49 +368,6 @@
                     "anyOfAllOf" : {
                         "id" : "a",
                         "successData" : { },
-                        "timestamp" : "2017-07-21T17:32:61Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Sixty One Seconds DateTime",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a",
                         "timestamp" : "2017-07-21T17:32:61Z"
                     }
                 },
@@ -938,49 +427,6 @@
                 "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
             },
             {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Thirteen Month DateTime",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a",
-                        "timestamp" : "2017-13-21T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
                 "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Thirty Second Day DateTime",
                 "method" : "POST",
                 "path" : "/validation/complex-combinations",
@@ -1008,49 +454,6 @@
                     "anyOfAllOf" : {
                         "id" : "a",
                         "successData" : { },
-                        "timestamp" : "2017-07-32T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Thirty Second Day DateTime",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a",
                         "timestamp" : "2017-07-32T17:32:28Z"
                     }
                 },
@@ -1110,49 +513,6 @@
                 "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
             },
             {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Three Digit Year DateTime",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a",
-                        "timestamp" : "917-07-21T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
                 "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Twenty Four Hour DateTime",
                 "method" : "POST",
                 "path" : "/validation/complex-combinations",
@@ -1180,49 +540,6 @@
                     "anyOfAllOf" : {
                         "id" : "a",
                         "successData" : { },
-                        "timestamp" : "2017-07-21T24:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Twenty Four Hour DateTime",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a",
                         "timestamp" : "2017-07-21T24:32:28Z"
                     }
                 },
@@ -1282,49 +599,6 @@
                 "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
             },
             {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Zero Day DateTime",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a",
-                        "timestamp" : "2017-07-00T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
                 "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Zero Month DateTime",
                 "method" : "POST",
                 "path" : "/validation/complex-combinations",
@@ -1353,129 +627,6 @@
                         "id" : "a",
                         "successData" : { },
                         "timestamp" : "2017-00-21T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property anyOfAllOf Object Property timestamp Zero Month DateTime",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "anyOfAllOf" : {
-                        "errorData" : { },
-                        "id" : "a",
-                        "timestamp" : "2017-00-21T17:32:28Z"
-                    }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property oneOfAnyOf Missed Required Object Properties primaryType",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "oneOfAnyOf" : { }
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property oneOfAnyOf Null For Required Property primaryType",
-                "method" : "POST",
-                "path" : "/validation/complex-combinations",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "oneOfAnyOf" : {
-                        "primaryType" : null
                     }
                 },
                 "requestBodyMediaType" : "application/json",
@@ -1546,10 +697,6 @@
                 "pathParams" : { },
                 "headers" : [
                     {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    },
-                    {
                         "key" : "X-API-Key",
                         "value" : "some_really_invalid_api_key"
                     }
@@ -1558,10 +705,6 @@
                 "securityValues" : {
                     "queryParams" : { },
                     "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        },
                         {
                             "key" : "X-API-Key",
                             "value" : "some_really_invalid_api_key"

@@ -1,81 +1,26 @@
-# Generator-Template Module
+# Generator-template module
 
-Mustache-based code generation for test suites.
+Mustache-based `template` artifact generator rendering `TestSuite` objects as Java, Kotlin, or custom source files. Built-in `restassured-java` and `restassured-kotlin` template sets target JUnit Jupiter (JUnit 5 and JUnit 6) and support Spring Boot 3 (Jackson 2) and Spring Boot 4 (Jackson 3).
 
-This module provides the `template` generator, which renders test suites as Java or Kotlin test
-classes using Mustache templates. Built-in template sets support Rest-Assured with JUnit 5.
+Included by default in `distribution-bundle` (CLI and Gradle plugin). Add directly only when embedding `core`.
 
-## Features
-
-- Built-in template sets: `restassured-java`, `restassured-kotlin`
-- Custom template support with configurable paths
-- Template variables for package names, base URLs, and custom values
-- Spring Boot test integration support
-
-## Generator Options
-
-| Option | Required | Description |
-|--------|----------|-------------|
-| `templateSet` | Yes* | Built-in template set (`restassured-java`, `restassured-kotlin`) |
-| `customTemplateDir` | Yes* | Path to custom templates directory |
-| `classTemplatePath` | No | Template file name (default: `class.mustache`) |
-| `outputFileExtension` | No | Output file extension (default: `java` or `kt`) |
-| `templateVariables` | No | Map of variables available in templates |
-
-*Either `templateSet` or `customTemplateDir` is required.
-
-## Usage
-
-### Via Gradle Plugin
+## Installation
 
 ```kotlin
-openApiTestGenerator {
-    generator.set("template")
-    generatorOptions.putAll(mapOf(
-        "templateSet" to "restassured-java",
-        "templateVariables" to mapOf(
-            "package" to "com.example.generated",
-            "baseUrl" to "http://localhost:8080",
-            "springBootTest" to "true",
-        ),
-    ))
-}
-```
-
-### Via CLI
-
-```bash
-openapi-testgen \
-  --generator template \
-  --generator-option templateSet=restassured-java \
-  --generator-option templateVariables.package=com.example.generated \
-  --generator-option templateVariables.baseUrl=http://localhost:8080
-```
-
-### Custom Templates
-
-```kotlin
-openApiTestGenerator {
-    generator.set("template")
-    generatorOptions.putAll(mapOf(
-        "customTemplateDir" to "src/test/templates",
-        "classTemplatePath" to "my-template.mustache",
-        "outputFileExtension" to "java",
-    ))
+dependencies {
+    implementation("art.galushko.openapi.testgen:generator-template:<version>")
 }
 ```
 
 ## Documentation
 
-- [Template Generator Guide](https://docs.galushko.art/openapi-test-generator/how-to/generators/#template-generator)
-- [Custom Templates Guide](https://docs.galushko.art/openapi-test-generator/how-to/generators/#custom-mustache-templates)
-- [Generators Guide](https://docs.galushko.art/openapi-test-generator/how-to/generators/)
-- [Module Catalog](https://docs.galushko.art/openapi-test-generator/modules/#generator-template)
-- [API Reference (Dokka)](https://docs.galushko.art/openapi-test-generator/api/)
+- [Generator-template module](https://docs.galushko.art/openapi-test-generator/modules/generator-template/)
+- [Template generator options](https://docs.galushko.art/openapi-test-generator/how-to/generators/#template-generator)
+- [Custom Mustache templates](https://docs.galushko.art/openapi-test-generator/how-to/generators/#custom-mustache-templates)
+- [API reference (Dokka)](https://docs.galushko.art/openapi-test-generator/api/generator-template/index.html)
 
 ## Development
 
 ```bash
-./gradlew :generator-template:test
 ./gradlew :generator-template:check
 ```

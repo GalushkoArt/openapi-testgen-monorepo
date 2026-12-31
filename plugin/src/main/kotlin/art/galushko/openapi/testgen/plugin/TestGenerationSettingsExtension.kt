@@ -1,5 +1,6 @@
 package art.galushko.openapi.testgen.plugin
 
+import art.galushko.openapi.testgen.config.ResponseAssertion
 import art.galushko.openapi.testgen.model.error.ErrorMode
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.MapProperty
@@ -85,12 +86,17 @@ public open class TestGenerationSettingsExtension @Inject constructor(
     @get:Optional
     public val maxErrors: Property<Int> = objects.property(Int::class.java)
 
+    /** Response assertion policy: STATUS (default, status code only) or EXACT (assert expected bodies). */
+    @get:Input
+    @get:Optional
+    public val responseAssertion: Property<ResponseAssertion> = objects.property(ResponseAssertion::class.java)
+
     /** Schema-derived example value generation settings (raw map, passed to core as-is). */
     @get:Input
     @get:Optional
     public val exampleValues: MapProperty<String, Any> = objects.mapProperty(String::class.java, Any::class.java)
 
-    /** Pattern generation options used by regexp-gen for pattern-based value generation. */
+    /** Pattern generation options for regex pattern-based value generation. */
     @get:Input
     @get:Optional
     public val patternGeneration: MapProperty<String, Any> = objects.mapProperty(String::class.java, Any::class.java)
@@ -114,6 +120,7 @@ public open class TestGenerationSettingsExtension @Inject constructor(
         add("errorMode", errorMode)
         add("includeValidCase", includeValidCase)
         add("maxErrors", maxErrors)
+        add("responseAssertion", responseAssertion)
         add("maxSchemaDepth", maxSchemaDepth)
         add("ignoreTestCases", ignoreTestCases)
         add("ignoreSchemaValidationRules", ignoreSchemaValidationRules)

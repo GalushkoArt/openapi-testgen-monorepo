@@ -30,7 +30,7 @@ class SchemaExampleValueGeneratorOptionsTest {
     }
 
     @Test
-    @DisplayName("RESPONSE_DEFAULTS should enable optional examples and schema fallback, exclude writeOnly")
+    @DisplayName("RESPONSE_DEFAULTS should enable optional examples and schema fallback, exclude writeOnly, include readOnly")
     fun responseDefaultsShouldMatchResponseProfile() {
         assertThat(SchemaExampleValueGeneratorOptions.RESPONSE_DEFAULTS).isEqualTo(
             SchemaExampleValueGeneratorOptions(
@@ -39,8 +39,24 @@ class SchemaExampleValueGeneratorOptionsTest {
                 includeWriteOnly = false,
                 useSchemaExampleFallback = true,
                 fullExample = false,
+                includeReadOnly = true,
             )
         )
+    }
+
+    @Test
+    @DisplayName("positional constructor preserves 0.12.0 parameter order for the first 5 arguments")
+    fun positionalConstructorShouldPreserveOriginalFiveParameterOrder() {
+        val options = SchemaExampleValueGeneratorOptions(50, false, true, true, false)
+
+        assertThat(options.maxExampleDepth).isEqualTo(50)
+        assertThat(options.includeOptionalExampleProperties).isFalse()
+        assertThat(options.includeWriteOnly).isTrue()
+        assertThat(options.useSchemaExampleFallback).isTrue()
+        assertThat(options.fullExample).isFalse()
+        assertThat(options.includeReadOnly).isFalse()
+        assertThat(options.maxStringLength).isEqualTo(SchemaExampleValueGeneratorOptions.DEFAULT_MAX_STRING_LENGTH)
+        assertThat(options.maxArrayItems).isEqualTo(SchemaExampleValueGeneratorOptions.DEFAULT_MAX_ARRAY_ITEMS)
     }
 
     @ParameterizedTest(name = "{0}")
@@ -83,6 +99,21 @@ class SchemaExampleValueGeneratorOptionsTest {
                     "withFullExample",
                     base.withFullExample(true),
                     base.copy(fullExample = true),
+                ),
+                Arguments.of(
+                    "withIncludeReadOnly",
+                    base.withIncludeReadOnly(true),
+                    base.copy(includeReadOnly = true),
+                ),
+                Arguments.of(
+                    "withMaxStringLength",
+                    base.withMaxStringLength(256),
+                    base.copy(maxStringLength = 256),
+                ),
+                Arguments.of(
+                    "withMaxArrayItems",
+                    base.withMaxArrayItems(32),
+                    base.copy(maxArrayItems = 32),
                 ),
             )
         }

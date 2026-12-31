@@ -14,6 +14,8 @@ import io.swagger.v3.oas.models.parameters.Parameter
 import io.swagger.v3.oas.models.parameters.RequestBody
 import io.swagger.v3.oas.models.responses.ApiResponse
 import io.swagger.v3.oas.models.responses.ApiResponses
+import java.util.Collections
+import java.util.IdentityHashMap
 
 private const val STATUS_CODE_CLASS_DIVISOR = 100
 private const val STATUS_CODE_RANGE_SUFFIX = "XX"
@@ -21,10 +23,14 @@ private const val DEFAULT_RESPONSE_KEY = "default"
 private const val SUCCESS_STATUS_CODE_MIN = 200
 private const val SUCCESS_STATUS_CODE_MAX = 299
 private const val SUCCESS_STATUS_CODE_FALLBACK = 200
+private const val COMPONENT_SCHEMAS_PREFIX = "#/components/schemas/"
+private const val COMPONENT_REQUEST_BODIES_PREFIX = "#/components/requestBodies/"
+private const val COMPONENT_PARAMETERS_PREFIX = "#/components/parameters/"
 
 /**
  * Utility helpers to work with OpenAPI schema types and $ref dereferencing.
  */
+@Suppress("TooManyFunctions")
 public object SchemaTypeHelpers {
 
     /**
@@ -37,12 +43,9 @@ public object SchemaTypeHelpers {
      */
     @JvmStatic
     public fun tryGetSchemaFromRef(schema: Schema<*>, openAPI: OpenAPI): Schema<*> {
-        if (schema.`$ref` == null) {
-            return schema
-        }
-        val key = schema.`$ref`.replace("#/components/schemas/", "")
-        val dereferenced = openAPI.components?.schemas?.get(key)
-        return dereferenced ?: schema
+        val ref = schema.`$ref` ?: return schema
+        val key = ref.removePrefix(COMPONENT_SCHEMAS_PREFIX)
+        return openAPI.components?.schemas?.get(key) ?: schema
     }
 
     /**
@@ -59,6 +62,33 @@ public object SchemaTypeHelpers {
         if (schema == null) return null
         if (openAPI == null) return schema
         return tryGetSchemaFromRef(schema, openAPI)
+    }
+
+    /**
+     * Whether [schema] is `readOnly`: declared directly, behind its `$ref`, or by any `allOf` conjunct.
+     */
+    @JvmStatic
+    public fun isReadOnly(schema: Schema<*>, openAPI: OpenAPI): Boolean = hasAnnotation(schema, openAPI) { it.readOnly == true }
+
+    /**
+     * Whether [schema] is `writeOnly`: declared directly, behind its `$ref`, or by any `allOf` conjunct.
+     */
+    @JvmStatic
+    public fun isWriteOnly(schema: Schema<*>, openAPI: OpenAPI): Boolean = hasAnnotation(schema, openAPI) { it.writeOnly == true }
+
+    private fun hasAnnotation(schema: Schema<*>, openAPI: OpenAPI, annotated: (Schema<*>) -> Boolean): Boolean {
+        if (annotated(schema)) return true
+        if (schema.`$ref` == null && schema.allOf.isNullOrEmpty()) return false
+        val visited = Collections.newSetFromMap(IdentityHashMap<Schema<*>, Boolean>())
+        val pending = ArrayDeque<Schema<*>>().apply { add(schema) }
+        while (pending.isNotEmpty()) {
+            val current = pending.removeLast()
+            if (!visited.add(current)) continue
+            if (annotated(current)) return true
+            pending.add(tryGetSchemaFromRef(current, openAPI))
+            current.allOf?.let(pending::addAll)
+        }
+        return false
     }
 
     /**
@@ -119,12 +149,9 @@ public object SchemaTypeHelpers {
      */
     @JvmStatic
     public fun tryGetRequestBodyFromRef(requestBody: RequestBody, openAPI: OpenAPI): RequestBody {
-        if (requestBody.`$ref` == null) {
-            return requestBody
-        }
-        val key = requestBody.`$ref`.replace("#/components/requestBodies/", "")
-        val dereferenced = openAPI.components?.requestBodies?.get(key)
-        return dereferenced ?: requestBody
+        val ref = requestBody.`$ref` ?: return requestBody
+        val key = ref.removePrefix(COMPONENT_REQUEST_BODIES_PREFIX)
+        return openAPI.components?.requestBodies?.get(key) ?: requestBody
     }
 
     /**
@@ -137,12 +164,9 @@ public object SchemaTypeHelpers {
      */
     @JvmStatic
     public fun tryGetParametersFromRef(parameter: Parameter, openAPI: OpenAPI): Parameter {
-        if (parameter.`$ref` == null) {
-            return parameter
-        }
-        val key = parameter.`$ref`.replace("#/components/parameters/", "")
-        val dereferenced = openAPI.components?.parameters?.get(key)
-        return dereferenced ?: parameter
+        val ref = parameter.`$ref` ?: return parameter
+        val key = ref.removePrefix(COMPONENT_PARAMETERS_PREFIX)
+        return openAPI.components?.parameters?.get(key) ?: parameter
     }
 
     /**
@@ -223,10 +247,10 @@ private fun resolveResponseByStatus(responses: ApiResponses, openAPI: OpenAPI, s
     if (exact != null) return resolveResponseRef(exact, openAPI)
 
     val rangeKey = "${statusCode / STATUS_CODE_CLASS_DIVISOR}$STATUS_CODE_RANGE_SUFFIX"
-    val range = responses.entries.firstOrNull { it.key.equals(rangeKey, ignoreCase = true) }?.value
+    val range = responses[rangeKey] ?: responses.entries.firstOrNull { it.key.equals(rangeKey, ignoreCase = true) }?.value
     if (range != null) return resolveResponseRef(range, openAPI)
 
-    val default = responses.entries.firstOrNull { it.key.equals(DEFAULT_RESPONSE_KEY, ignoreCase = true) }?.value
+    val default = responses[DEFAULT_RESPONSE_KEY] ?: responses.entries.firstOrNull { it.key.equals(DEFAULT_RESPONSE_KEY, ignoreCase = true) }?.value
     return default?.let { resolveResponseRef(it, openAPI) }
 }
 
@@ -242,14 +266,24 @@ private fun extractComponentRefKey(ref: String, prefix: String): String? {
 }
 
 private fun findSuccessStatusCode(responses: ApiResponses): Int {
-    val numericSuccess = responses.keys.mapNotNull { key ->
-        key.toIntOrNull()?.takeIf { it in SUCCESS_STATUS_CODE_MIN..SUCCESS_STATUS_CODE_MAX }
-    }.minOrNull()
-    if (numericSuccess != null) return numericSuccess
-
+    var minNumericSuccess = Int.MAX_VALUE
+    var hasRange = false
+    var hasDefault = false
     val rangeKey = "${SUCCESS_STATUS_CODE_MIN / STATUS_CODE_CLASS_DIVISOR}$STATUS_CODE_RANGE_SUFFIX"
-    if (responses.keys.any { it.equals(rangeKey, ignoreCase = true) }) return SUCCESS_STATUS_CODE_FALLBACK
-    if (responses.keys.any { it.equals(DEFAULT_RESPONSE_KEY, ignoreCase = true) }) return SUCCESS_STATUS_CODE_FALLBACK
+
+    for (key in responses.keys) {
+        val code = key.toIntOrNull()
+        if (code != null && code in SUCCESS_STATUS_CODE_MIN..SUCCESS_STATUS_CODE_MAX && code < minNumericSuccess) {
+            minNumericSuccess = code
+        } else if (key.equals(rangeKey, ignoreCase = true)) {
+            hasRange = true
+        } else if (key.equals(DEFAULT_RESPONSE_KEY, ignoreCase = true)) {
+            hasDefault = true
+        }
+    }
+
+    if (minNumericSuccess != Int.MAX_VALUE) return minNumericSuccess
+    if (hasRange || hasDefault) return SUCCESS_STATUS_CODE_FALLBACK
 
     throw IllegalStateException("Success status code not found in responses: ${responses.keys}")
 }

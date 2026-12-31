@@ -1,115 +1,58 @@
 ---
-description: Guide for writing and maintaining project documentation using MkDocs. Covers frontmatter requirements, Diataxis structure, local preview, style guidelines, and contribution workflow.
+description: Guide for writing and validating MkDocs documentation, frontmatter descriptions, DOCS_MAP sync, anchor checks, and style conventions.
 ---
 
 # Documentation guide
 
-Documentation lives under `docs/` and is built with MkDocs.
+Site documentation lives under `docs/` and builds with MkDocs Material in strict mode with anchor validation enabled (`validation.links.anchors: warn`).
 
-## Frontmatter requirements
+## Build and preview
 
-All documentation pages that are part of the MkDocs site (listed in `mkdocs.yml` under `nav:`) must include YAML frontmatter with a `description` field.
-The description is used to populate `DOCS_MAP.md` and helps readers understand the page's purpose.
+Gradle creates an isolated Python venv under `.gradle/docs-python` from `requirements.txt` (override Python with `-PdocsPython=/path/to/python`):
 
-Markdown snippets under `mkdocs/includes/` are auto-included via `pymdownx.snippets` and should not have frontmatter (for example, `mkdocs/includes/abbreviations.md`).
+```bash
+./gradlew docsBuild       # Full strict build (runs dokkaHtmlAll and syncs CHANGELOG.md)
+./gradlew docsFullBuild   # Adds Dokka pages to sitemap.xml(.gz) and stages build/docs-public/openapi-test-generator
+./gradlew docsServe       # Local live preview
+```
+
+To dry-run or preview the Cloudflare Worker route (`wrangler.jsonc`) locally:
+
+```bash
+./gradlew docsFullBuild
+npx wrangler@4.177.0 deploy --dry-run
+npx wrangler@4.177.0 dev
+```
+
+Do not run bare `mkdocs build` without Gradle; `docsBuild` generates the changelog page and Dokka output first.
+
+## Frontmatter and DOCS_MAP sync
+
+Every site page listed in `mkdocs.yml` `nav:` requires YAML frontmatter with a concise `description` (1 to 3 sentences). Snippets under `mkdocs/includes/` have no frontmatter.
 
 ```yaml
 ---
-description: Concise description of page content and purpose. Can be up to 4 sentences providing context for what the reader will learn.
+description: Concise summary of what this page covers.
 ---
-
-# Page Title
-
-Content starts here...
 ```
 
-The `sync_docs_map.py` script extracts descriptions from frontmatter to populate `DOCS_MAP.md`. Pages without descriptions show `[Description needed]`.
+After adding, moving, or updating descriptions, sync `DOCS_MAP.md`:
 
 ```bash
-python3 skills/project-docs/scripts/sync_docs_map.py --check
-python3 skills/project-docs/scripts/sync_docs_map.py
+.gradle/docs-python/bin/python3 skills/project-docs/scripts/sync_docs_map.py
+.gradle/docs-python/bin/python3 skills/project-docs/scripts/sync_docs_map.py --check
 ```
 
-## Principles
+## Writing rules
 
-- Write for the audience (Getting started vs How-to vs Concepts vs Reference).
-- Keep examples copy-pastable and aligned with actual code.
-  If code changes, update docs in the same PR.
-- Prefer links to reference docs instead of duplicating normative details.
-- Prefer expanding an existing page over creating another thin index or near-duplicate guide.
+- Verify every class name, signature, CLI flag, config key, and default value against source code before editing.
+- Keep one canonical page per fact and cross-link from other pages rather than repeating tables or commands.
+- Use lowercase hyphenated filenames (`my-guide.md`), sentence-case headings (`#` through `###`), active voice, plain words, and concise table cells (under ~100 characters so `mkdocs-llmstxt` avoids wide padding).
+- Keep `Related docs` to at most three links not already linked in the body.
+- Follow the Diataxis directories: `getting-started/`, `how-to/`, `concepts/`, `reference/`, `modules/`, `samples/`, `contributing/`.
+- Never remove or rename a published page URL without checking inbound links and external README anchors.
 
-## Local preview
+## Related docs
 
-Gradle docs tasks create an isolated Python environment under `.gradle/docs-python` and install the pinned MkDocs dependencies from `requirements.txt`.
-Use `-PdocsPython=/path/to/python` if you need to choose a specific Python executable.
-
-Run locally:
-
-```bash
-./gradlew docsServe
-```
-
-For direct MkDocs commands, install the same dependencies into your active Python environment:
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-Then run MkDocs directly (without regenerating Dokka output):
-
-```bash
-mkdocs serve
-```
-
-## Contribution workflow
-
-1. **Create or edit docs** under `docs/` following the existing structure:
-   - `getting-started/`: Tutorials and quick start guides
-   - `how-to/`: Task-oriented guides for specific goals
-   - `concepts/`: Explanatory content for understanding
-   - `reference/`: API and SPI documentation for lookup
-   - `modules/`: Per-module technical documentation
-
-2. **Preview locally** with `./gradlew docsServe` or `mkdocs serve`
-
-3. **Update navigation** in `mkdocs.yml` if adding new substantive pages
-
-4. **Cross-reference** related docs instead of duplicating content
-
-5. **Verify code examples** compile and run correctly
-
-## Style guidelines
-
-- **Use active voice**: "Configure the client" not "The client can be configured"
-- **Include runnable code examples** for every feature when possible
-- **Use admonitions** for callouts:
-  ```markdown
-  !!! note
-      Important information here.
-
-  !!! warning
-      Potential issues to be aware of.
-
-  !!! tip
-      Helpful hints for users.
-  ```
-- **Link to Dokka API docs** for class references using relative paths
-- **Follow existing voice** in neighboring documents for consistency
-- **Keep headings hierarchical**: `#` for title, `##` for sections, `###` for subsections
-
-## File naming
-
-Use lowercase with hyphens:
-
-```
-getting-started.md   # correct
-GettingStarted.md    # incorrect
-getting_started.md   # incorrect
-```
-
-## Adding new pages
-
-1. Create the markdown file in the appropriate directory
-2. Add the page to `mkdocs.yml` under `nav:`
-3. Add cross-references from related pages
-4. Verify navigation with `mkdocs serve`
+- [Development setup](development-setup.md)
+- [Publishing artifacts](publishing.md)

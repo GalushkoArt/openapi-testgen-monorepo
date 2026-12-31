@@ -1,5 +1,8 @@
 package art.galushko.openapi.testgen.rules.composed
 
+import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorFactory
+import art.galushko.openapi.testgen.example.openapi.SchemaMerger
+import art.galushko.openapi.testgen.example.openapi.SchemaMergerOptions
 import art.galushko.openapi.testgen.generation.Conditions.ruleAppliedTo
 import art.galushko.openapi.testgen.generation.TestGeneratorConfigurer
 import art.galushko.openapi.testgen.generation.createTestContext
@@ -117,6 +120,20 @@ class ArrayItemSchemaValidationRuleTest : ValidationRuleTest() {
         }
 
         assertThat(logs).doesNotContain("Skipping nested array item validation for operation TagResource")
+    }
+
+    @Test
+    @DisplayName("Array Item Schema: the array does not use up a level of the merge limit of its items")
+    fun composedItemsGetTheWholeMergeLimit() {
+        val merger = SchemaMerger(SchemaMergerOptions(maxMergedSchemaDepth = 1))
+        val context = createTestContext(schemaExampleValueGenerator = SchemaExampleValueGeneratorFactory(merger).create(), schemaMerger = merger)
+        val schema = ArraySchema().items(Schema<Any>().addAllOfItem(StringSchema().minLength(3))).minItems(2)
+
+        val result = rule.apply(schema, context).toList()
+
+        assertThat(result).`is`(
+            ruleAppliedTo(sequenceOf(RuleValue(ArrayDeque(listOf("Array Item ", "Out Of Minimum Length String")), listOf("aa", "aaa"))))
+        )
     }
 
     private fun allOfRef(schemaName: String, description: String): Schema<Any> =

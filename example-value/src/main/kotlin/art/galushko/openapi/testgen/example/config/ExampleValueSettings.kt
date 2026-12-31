@@ -8,7 +8,6 @@ import art.galushko.openapi.testgen.example.providers.DateValueProvider
 import art.galushko.openapi.testgen.example.providers.EmailValueProvider
 import art.galushko.openapi.testgen.example.providers.PlainStringValueProvider
 import art.galushko.openapi.testgen.example.providers.UuidValueProvider
-import org.slf4j.LoggerFactory
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
@@ -70,9 +69,21 @@ public data class ExampleValueSettings(
      * to a single variant. `includeWriteOnly` and depth/cycle guards still apply.
      */
     val fullExample: Boolean = SchemaExampleValueGeneratorOptions.DEFAULT_FULL_EXAMPLE,
+
+    /**
+     * Largest string that example generation or a boundary rule may allocate. Baselines whose `minLength` exceeds
+     * it fail fast; boundary cases above it are skipped and reported instead of being clipped silently. Explicit
+     * examples and `enum`, `const`, `uuid`, `email`, `date`, and `date-time` values are never cut to it.
+     */
+    val maxStringLength: Int = SchemaExampleValueGeneratorOptions.DEFAULT_MAX_STRING_LENGTH,
+
+    /** Largest array that example generation or a boundary rule may allocate (same policy as [maxStringLength]). */
+    val maxArrayItems: Int = SchemaExampleValueGeneratorOptions.DEFAULT_MAX_ARRAY_ITEMS,
 ) {
     init {
         require(maxExampleDepth > 0) { "maxExampleDepth must be positive, was $maxExampleDepth" }
+        require(maxStringLength > 0) { "maxStringLength must be positive, was $maxStringLength" }
+        require(maxArrayItems > 0) { "maxArrayItems must be positive, was $maxArrayItems" }
         require(providers.isNotEmpty()) { "providers list must not be empty" }
 
         require(providers.all { it.isNotBlank() }) { "providers list must not contain blank ids" }
@@ -103,16 +114,18 @@ public data class ExampleValueSettings(
 
     public companion object {
         /** Default provider order (format-first). */
-        public val DEFAULT_PROVIDER_ORDER: List<String> = listOf(
-            "enum",
-            "const",
-            "uuid",
-            "email",
-            "date",
-            "date-time",
-            "plain-string",
-            "number",
-            "boolean",
+        public val DEFAULT_PROVIDER_ORDER: List<String> = java.util.List.copyOf(
+            listOf(
+                "enum",
+                "const",
+                "uuid",
+                "email",
+                "date",
+                "date-time",
+                "plain-string",
+                "number",
+                "boolean",
+            ),
         )
 
         /**
@@ -120,9 +133,9 @@ public data class ExampleValueSettings(
          *
          * Note: the provider list is open-world. Unknown ids can be contributed by modules.
          */
-        public val KNOWN_PROVIDERS: Set<String> = DEFAULT_PROVIDER_ORDER.toSet()
+        public val KNOWN_PROVIDERS: Set<String> = java.util.Set.copyOf(DEFAULT_PROVIDER_ORDER)
 
-        private val log = LoggerFactory.getLogger(ExampleValueSettings::class.java)
+        private val DEFAULTS = ExampleValueSettings()
 
         /**
          * Returns settings with all values at their defaults.
@@ -130,17 +143,18 @@ public data class ExampleValueSettings(
          * Java-friendly entry point equivalent to `ExampleValueSettings()` in Kotlin.
          */
         @JvmStatic
-        public fun defaults(): ExampleValueSettings = ExampleValueSettings()
+        public fun defaults(): ExampleValueSettings = DEFAULTS
 
         /**
          * Builds [ExampleValueSettings] from a map-based configuration.
          *
          * @param default default values used for missing entries
          * @throws ConfigurationException if a field has an invalid type
+         * @throws IllegalArgumentException if the map has unknown keys or a value is out of range
          */
         @JvmStatic
         @JvmOverloads
-        public fun fromMap(map: Map<String, Any?>, default: ExampleValueSettings = ExampleValueSettings()): ExampleValueSettings {
+        public fun fromMap(map: Map<String, Any?>, default: ExampleValueSettings = DEFAULTS): ExampleValueSettings {
             val mutableMap = map.toMutableMap()
 
             val providers = ConfigExtractors.extractStringList("providers", mutableMap)
@@ -157,6 +171,10 @@ public data class ExampleValueSettings(
                 ?: default.useSchemaExampleFallback
             val fullExample = extractBoolean("fullExample", mutableMap)
                 ?: default.fullExample
+            val maxStringLength = ConfigExtractors.extractInteger("maxStringLength", mutableMap)
+                ?: default.maxStringLength
+            val maxArrayItems = ConfigExtractors.extractInteger("maxArrayItems", mutableMap)
+                ?: default.maxArrayItems
 
             val uuidMap = extractStringAnyNullableMap("uuid", mutableMap) ?: emptyMap()
             val emailMap = extractStringAnyNullableMap("email", mutableMap) ?: emptyMap()
@@ -176,13 +194,11 @@ public data class ExampleValueSettings(
                 date = DateProviderSettings.fromMap(dateMap, default.date),
                 dateTime = DateTimeProviderSettings.fromMap(dateTimeMap, default.dateTime),
                 plainString = PlainStringProviderSettings.fromMap(plainStringMap, default.plainString),
+                maxStringLength = maxStringLength,
+                maxArrayItems = maxArrayItems,
             )
 
-            warnUnusedKeys(
-                log = log,
-                scope = "testGenerationSettings.exampleValues",
-                mutableMap = mutableMap,
-            )
+            requireNoUnknownKeys("testGenerationSettings.exampleValues", mutableMap)
 
             return result
         }
@@ -203,16 +219,14 @@ public data class UuidProviderSettings(
          *
          * @param map raw configuration map
          * @param default fallback values for missing entries
+         * @throws ConfigurationException if a field has an invalid type
+         * @throws IllegalArgumentException if the map has unknown keys
          */
         public fun fromMap(map: Map<String, Any?>, default: UuidProviderSettings): UuidProviderSettings {
             val mutableMap = map.toMutableMap()
             val template = extractStringOrDefault("template", mutableMap, default.template)
 
-            warnUnusedKeys(
-                log = LoggerFactory.getLogger(UuidProviderSettings::class.java),
-                scope = "testGenerationSettings.exampleValues.uuid",
-                mutableMap = mutableMap,
-            )
+            requireNoUnknownKeys("testGenerationSettings.exampleValues.uuid", mutableMap)
 
             return UuidProviderSettings(template = template)
         }
@@ -233,16 +247,14 @@ public data class EmailProviderSettings(
          *
          * @param map raw configuration map
          * @param default fallback values for missing entries
+         * @throws ConfigurationException if a field has an invalid type
+         * @throws IllegalArgumentException if the map has unknown keys
          */
         public fun fromMap(map: Map<String, Any?>, default: EmailProviderSettings): EmailProviderSettings {
             val mutableMap = map.toMutableMap()
             val template = extractStringOrDefault("template", mutableMap, default.template)
 
-            warnUnusedKeys(
-                log = LoggerFactory.getLogger(EmailProviderSettings::class.java),
-                scope = "testGenerationSettings.exampleValues.email",
-                mutableMap = mutableMap,
-            )
+            requireNoUnknownKeys("testGenerationSettings.exampleValues.email", mutableMap)
 
             return EmailProviderSettings(template = template)
         }
@@ -263,16 +275,14 @@ public data class DateProviderSettings(
          *
          * @param map raw configuration map
          * @param default fallback values for missing entries
+         * @throws ConfigurationException if a field has an invalid type
+         * @throws IllegalArgumentException if the map has unknown keys
          */
         public fun fromMap(map: Map<String, Any?>, default: DateProviderSettings): DateProviderSettings {
             val mutableMap = map.toMutableMap()
             val startDate = extractStringOrDefault("startDate", mutableMap, default.startDate)
 
-            warnUnusedKeys(
-                log = LoggerFactory.getLogger(DateProviderSettings::class.java),
-                scope = "testGenerationSettings.exampleValues.date",
-                mutableMap = mutableMap,
-            )
+            requireNoUnknownKeys("testGenerationSettings.exampleValues.date", mutableMap)
 
             return DateProviderSettings(startDate = startDate)
         }
@@ -295,6 +305,8 @@ public data class DateTimeProviderSettings(
          *
          * @param map raw configuration map
          * @param default fallback values for missing entries
+         * @throws ConfigurationException if a field has an invalid type
+         * @throws IllegalArgumentException if the map has unknown keys
          */
         public fun fromMap(map: Map<String, Any?>, default: DateTimeProviderSettings): DateTimeProviderSettings {
             val mutableMap = map.toMutableMap()
@@ -305,11 +317,7 @@ public data class DateTimeProviderSettings(
                 default.timeSuffixTemplate,
             )
 
-            warnUnusedKeys(
-                log = LoggerFactory.getLogger(DateTimeProviderSettings::class.java),
-                scope = "testGenerationSettings.exampleValues.dateTime",
-                mutableMap = mutableMap,
-            )
+            requireNoUnknownKeys("testGenerationSettings.exampleValues.dateTime", mutableMap)
 
             return DateTimeProviderSettings(
                 startDate = startDate,
@@ -333,16 +341,14 @@ public data class PlainStringProviderSettings(
          *
          * @param map raw configuration map
          * @param default fallback values for missing entries
+         * @throws ConfigurationException if a field has an invalid type
+         * @throws IllegalArgumentException if the map has unknown keys
          */
         public fun fromMap(map: Map<String, Any?>, default: PlainStringProviderSettings): PlainStringProviderSettings {
             val mutableMap = map.toMutableMap()
             val validChars = extractStringOrDefault("validChars", mutableMap, default.validChars)
 
-            warnUnusedKeys(
-                log = LoggerFactory.getLogger(PlainStringProviderSettings::class.java),
-                scope = "testGenerationSettings.exampleValues.plainString",
-                mutableMap = mutableMap,
-            )
+            requireNoUnknownKeys("testGenerationSettings.exampleValues.plainString", mutableMap)
 
             return PlainStringProviderSettings(validChars = validChars)
         }
@@ -361,15 +367,8 @@ private fun extractStringOrDefault(field: String, map: MutableMap<String, Any?>,
     return raw
 }
 
-private fun warnUnusedKeys(
-    log: org.slf4j.Logger,
-    scope: String,
-    mutableMap: Map<String, Any?>,
-) {
-    if (mutableMap.isEmpty()) return
-    log.warn(
-        "Unused configuration entries in {}:\n {}",
-        scope,
-        mutableMap.entries.sortedBy { it.key }.joinToString("\n "),
-    )
+private fun requireNoUnknownKeys(scope: String, remaining: Map<String, Any?>) {
+    require(remaining.isEmpty()) {
+        "Unknown configuration keys in $scope: ${remaining.keys.sorted()}"
+    }
 }

@@ -173,6 +173,82 @@ class InvalidPatternSchemaValidationRuleTest : ValidationRuleTest() {
         val generatedValue = result.first().value as String
         assertThat(Regex("^[A-Z]{3}$").matches(generatedValue)).isFalse()
     }
+
+    @Test
+    @DisplayName("should skip or bound invalid pattern values when exampleValues.maxStringLength is small")
+    fun shouldHonorMaxStringLengthCap() {
+        val boundedGenerator = art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorFactory().create(
+            art.galushko.openapi.testgen.example.config.ExampleValueSettings(maxStringLength = 2),
+        )
+        val context = createTestContext(
+            createBasicTestCase(),
+            Operation().operationId("boundedOp"),
+            OpenAPI(),
+            schemaExampleValueGenerator = boundedGenerator,
+        )
+        val asciiRule = InvalidPatternSchemaValidationRule(
+            PatternValueGenerator(
+                art.galushko.openapi.testgen.pattern.value.PatternGenerationOptions(
+                    spaceChars = " ",
+                    anyPrintableChars = "ab",
+                )
+            )
+        )
+
+        // Matches all length 0..2 strings over 'a'/'b' (and non-'a'/'b' via .), forcing length >= 3
+        val tooLongSchema = StringSchema().pattern("^.{0,2}$")
+        val skippedResult = asciiRule.apply(tooLongSchema, context).toList()
+        assertThat(skippedResult).isEmpty()
+
+        // Matches 10 uppercase letters; invalid generation retries with maxStringLength=2 when initial value is longer
+        val retrySchema = StringSchema().pattern("^[A-Z]{10}$")
+        val boundedResult = rule.apply(retrySchema, context).toList()
+        assertThat(boundedResult).hasSize(1)
+        assertThat((boundedResult.first().value as String).length).isLessThanOrEqualTo(2)
+
+        // With maxLength set and exampleValues.maxStringLength = 1, effective maxLength is 1 and yields "a"
+        val tinyGenerator = art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorFactory().create(
+            art.galushko.openapi.testgen.example.config.ExampleValueSettings(maxStringLength = 1),
+        )
+        val tinyContext = createTestContext(
+            createBasicTestCase(),
+            Operation().operationId("tinyOp"),
+            OpenAPI(),
+            schemaExampleValueGenerator = tinyGenerator,
+        )
+        val maxOnlySchema = StringSchema().pattern("^[A-Z]{10}$").maxLength(10)
+        val tinyResult = rule.apply(maxOnlySchema, tinyContext).toList()
+        assertThat(tinyResult).hasSize(1)
+        assertThat(tinyResult.first().value).isEqualTo("a")
+
+        // When no HTTP-transport-safe non-matching string fits within maxStringLength = 1, the rule skips cleanly
+        val unrepresentableAtOne = StringSchema().pattern("^.{0,1}$").maxLength(1)
+        assertThat(rule.apply(unrepresentableAtOne, tinyContext).toList()).isEmpty()
+    }
+
+    @Test
+    @DisplayName("should skip the rule instead of violating minLength when minLength exceeds exampleValues.maxStringLength")
+    fun shouldSkipWhenMinLengthExceedsMaxStringLength() {
+        val boundedGenerator = art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorFactory().create(
+            art.galushko.openapi.testgen.example.config.ExampleValueSettings(maxStringLength = 5),
+        )
+        val context = createTestContext(
+            createBasicTestCase(),
+            Operation().operationId("boundedOp"),
+            OpenAPI(),
+            schemaExampleValueGenerator = boundedGenerator,
+        )
+
+        for (maxLength in listOf(null, 10)) {
+            val schema = StringSchema().pattern("^[a-z]+$").minLength(6).maxLength(maxLength)
+            assertThat(rule.apply(schema, context).toList()).`as`("minLength=6, maxLength=$maxLength").isEmpty()
+        }
+
+        // minLength equal to the limit is still representable and stays within the schema's own bounds
+        val atLimit = rule.apply(StringSchema().pattern("^[a-z]+$").minLength(5), context).toList()
+        assertThat(atLimit).hasSize(1)
+        assertThat(atLimit.single().value as String).hasSize(5).doesNotMatch("^[a-z]+$")
+    }
 }
 
 

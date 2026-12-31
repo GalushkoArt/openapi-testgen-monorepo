@@ -10,7 +10,6 @@ import art.galushko.openapi.testgen.generation.TestGeneratorConfigurer.DEFAULT_M
 import art.galushko.openapi.testgen.generation.TestGeneratorConfigurer.DEFAULT_MAX_SCHEMA_DEPTH
 import art.galushko.openapi.testgen.generation.TestGeneratorConfigurer.DEFAULT_MAX_TEST_CASES_PER_OPERATION
 import art.galushko.openapi.testgen.model.error.ErrorMode
-import org.slf4j.LoggerFactory
 
 /**
  * Typed settings for test case generation behavior.
@@ -32,6 +31,8 @@ import org.slf4j.LoggerFactory
  * @property validSecurityValues a map of security scheme names to their valid values
  * @property errorMode error mode for test generation
  * @property includeValidCase include the baseline valid case (2xx) in output suites
+ * @property responseAssertion response assertion policy: `STATUS` (default) keeps expected bodies as examples,
+ *   `EXACT` marks them for exact-equality assertions
  * @property maxErrors maximum number of errors to collect before test generation fails
  * @property exampleValues configuration for schema-derived example value generation
  */
@@ -50,6 +51,7 @@ public data class TestGenerationSettings(
     val includeValidCase: Boolean = false,
     val maxErrors: Int = DEFAULT_MAX_ERRORS,
     val exampleValues: ExampleValueSettings = ExampleValueSettings(),
+    val responseAssertion: ResponseAssertion = ResponseAssertion.STATUS,
 ) {
 
     init {
@@ -73,7 +75,6 @@ public data class TestGenerationSettings(
     }
 
     public companion object {
-        private val log = LoggerFactory.getLogger(TestGenerationSettings::class.java)
         private val includeOperationsName = TestGenerationSettings::includeOperations.name
         private val ignoreTestCasesName = TestGenerationSettings::ignoreTestCases.name
         private val overrideBasicTestDataName = TestGenerationSettings::overrideBasicTestData.name
@@ -87,14 +88,23 @@ public data class TestGenerationSettings(
         private val maxErrorsName = TestGenerationSettings::maxErrors.name
         private val errorModeName = TestGenerationSettings::errorMode.name
         private val includeValidCaseName = TestGenerationSettings::includeValidCase.name
+        private val responseAssertionName = TestGenerationSettings::responseAssertion.name
         private val exampleValuesName = TestGenerationSettings::exampleValues.name
+
+        private fun knownKeys(): List<String> = listOf(
+            includeOperationsName, ignoreTestCasesName, overrideBasicTestDataName, validSecurityValuesName,
+            ignoreSchemaValidationRulesName, ignoreAuthValidationRulesName, maxSchemaDepthName, maxMergedSchemaDepthName,
+            maxSchemaCombinationsName, maxTestCasesPerOperationName, maxErrorsName, errorModeName, includeValidCaseName,
+            exampleValuesName, responseAssertionName,
+        ).sorted()
 
         /**
          * Builds [TestGenerationSettings] from a map-based configuration.
          *
          * @param default default values used for missing entries
          * @throws art.galushko.openapi.testgen.example.config.ConfigurationException if a field has an invalid type
-         * @throws IllegalArgumentException if validation fails (e.g., non-positive budgets)
+         * @throws IllegalArgumentException if validation fails (e.g., non-positive budgets) or the map contains
+         *   keys that neither core nor a registered module owns
          */
         @Suppress("CyclomaticComplexMethod")
         public fun fromMap(map: Map<String, Any?>, default: TestGenerationSettings = TestGenerationSettings()): TestGenerationSettings {
@@ -145,14 +155,14 @@ public data class TestGenerationSettings(
                     includeValidCaseName, mutableMap
                 ) ?: default.includeValidCase,
                 exampleValues = exampleValues,
+                responseAssertion = ConfigExtractors.extractEnum(
+                    responseAssertionName, mutableMap
+                ) ?: default.responseAssertion,
             )
 
-            // Warn about unused keys
-            if (mutableMap.isNotEmpty()) {
-                log.warn(
-                    "Unused configuration entries in testGenerationSettings:\n {}",
-                    mutableMap.entries.sortedBy { it.key }.joinToString("\n ")
-                )
+            require(mutableMap.isEmpty()) {
+                "Unknown testGenerationSettings keys: ${mutableMap.keys.sorted()}. " +
+                    "Known keys: ${knownKeys()}"
             }
 
             return result

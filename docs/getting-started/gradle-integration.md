@@ -1,12 +1,12 @@
 ---
-description: Minimal Gradle plugin setup for wiring OpenAPI-generated tests into a build, with notes on automatic wiring and manual-only mode.
+description: Minimal Gradle plugin setup to wire OpenAPI-generated test classes or JSON/YAML suites into a Java or Kotlin build.
 ---
 
 # Gradle integration
 
-Use the Gradle plugin when you want generation wired into your build instead of running the CLI separately.
+Use the Gradle plugin to generate tests directly inside your build lifecycle.
 
-## 1) Apply the plugin
+## 1. Apply the plugin
 
 ```kotlin
 plugins {
@@ -14,11 +14,11 @@ plugins {
 }
 ```
 
-See [Version placeholders](installation.md#version-placeholders) for where to look up `<version>`.
+See [Version placeholders](installation.md#version-placeholders) for release versions.
 
-## 2) Configure generation
+## 2. Configure generation
 
-Minimal template-generator setup:
+For executable RestAssured test classes (`template`):
 
 ```kotlin
 openApiTestGenerator {
@@ -34,10 +34,13 @@ openApiTestGenerator {
             ),
         )
     )
+    testGenerationSettings {
+        validSecurityValues.put("ApiKeyAuth", "test-api-key-123")
+    }
 }
 ```
 
-Minimal JSON/YAML writer setup:
+For JSON or YAML test suite files (`test-suite-writer`):
 
 ```kotlin
 openApiTestGenerator {
@@ -48,29 +51,18 @@ openApiTestGenerator {
 }
 ```
 
-## 3) Run generation
+## 3. Run generation
 
 ```bash
 ./gradlew generateOpenApiTests
 ```
 
-Default wiring:
+When `manualOnly` is `false` (default) and `generator` is set in the Gradle DSL, `template` output is added to test sources and wired before `compileTestJava`/`compileTestKotlin`, and `test-suite-writer` output is wired into `processTestResources`. Setting `manualOnly.set(true)` drops the generation task dependency for `template` (test sources stay registered) and disables resource wiring for `test-suite-writer`.
 
-- `template` output is added to the test source set
-- `test-suite-writer` output is wired into test resources
+When using `template`, add RestAssured, JUnit Jupiter (`junit-jupiter` plus `junit-platform-launcher`), and Jackson to your test dependencies so generated tests compile and run. See [Step 3: Add test dependencies](../reference/gradle-plugin.md#step-3-add-test-dependencies).
 
-## 4) Disable automatic wiring when needed
+## Related docs
 
-```kotlin
-openApiTestGenerator {
-    manualOnly.set(true)
-}
-```
-
-Use `manualOnly` when you want to control task ordering or consume generated output from a custom location.
-
-## Next steps
-
-- [Generators](../how-to/generators.md) for generator-specific options
-- [Distribution settings](../reference/distribution-settings.md) for defaults and settings semantics
-- [Gradle plugin reference](../reference/gradle-plugin.md) for the full DSL surface
+- [Gradle plugin reference](../reference/gradle-plugin.md)
+- [Generators](../how-to/generators.md)
+- [Distribution settings](../reference/distribution-settings.md)

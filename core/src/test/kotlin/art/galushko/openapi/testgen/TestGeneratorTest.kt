@@ -413,43 +413,40 @@ class TestGeneratorTest {
         private val jsonErrorReporter = JsonErrorReporter(objectMapper)
 
         @Test
-        @DisplayName("PartialSuccess: should handle operation where some providers succeed and others fail due to budget")
+        @DisplayName("PartialSuccess: should handle operation where some providers succeed and one fails on an unrepresentable payload")
         @Description(
             """
-            Verifies that when maxSchemaCombinations is set low, operations with complex schemas
-            result in PartialSuccess - some test cases are generated successfully while others
-            fail due to BudgetExceededException. The report should contain:
+            Verifies that an optional array parameter whose minItems exceeds exampleValues.maxArrayItems
+            makes the parameter provider fail while the auth and body providers still succeed, so the
+            operation is a PartialSuccess. The report should contain:
             - Successful suites for simple operations
-            - Partial results for operations with mixed simple/complex schemas
-            - Errors containing budget exceeded information
+            - Partial results for the operation with the unrepresentable parameter
+            - An error naming the unrepresentable array
             """
         )
-        fun shouldHandlePartialSuccessWhenBudgetExceededOnComplexSchemas() {
+        fun shouldHandlePartialSuccessWhenOneProviderFails() {
             testOutcomeHandling(
                 specFileName = "oas/outcome/partialSuccess.openapi.yaml",
                 expectedReportFileName = "oas/outcome/partialSuccess-report.json",
                 testName = "partial-success",
-                maxSchemaCombinations = 3,
             )
         }
 
         @Test
-        @DisplayName("Failure: should handle complete operation failure when budget exceeded immediately")
+        @DisplayName("Failure: should mark the operation failed and continue when the test case budget is exceeded")
         @Description(
             """
-            Verifies that when maxSchemaCombinations is set very low and schema is extremely complex,
-            operations fail completely with Failure outcome. The report should contain:
-            - No successful suites for budget-exceeded operations
-            - Failed operations in the summary
-            - Errors containing budget exceeded information
+            Verifies that exceeding maxTestCasesPerOperation is converted into a structured error at the
+            operation boundary: the operation is reported as failed with no suite, later operations are
+            still processed (COLLECT_ALL), and the report carries the budget message.
             """
         )
-        fun shouldHandleFailureWhenBudgetExceededImmediately() {
+        fun shouldHandleFailureWhenTestCaseBudgetExceeded() {
             testOutcomeHandling(
                 specFileName = "oas/outcome/failure.openapi.yaml",
                 expectedReportFileName = "oas/outcome/failure-report.json",
                 testName = "failure-budget-exceeded",
-                maxSchemaCombinations = 2,
+                settings = mapOf("maxTestCasesPerOperation" to 1),
             )
         }
 
@@ -473,7 +470,7 @@ class TestGeneratorTest {
             specFileName: String,
             expectedReportFileName: String,
             testName: String,
-            maxSchemaCombinations: Int = 100,
+            settings: Map<String, Any?> = emptyMap(),
         ) {
             val outputDir = "build/tmp/json-generator-test"
             val options = TestGeneratorExecutionOptionsFactory.fromConfig(
@@ -485,9 +482,7 @@ class TestGeneratorTest {
                         "outputFileName" to "oas/outcome/$testName-test-suites.json",
                         "writeMode" to "OVERWRITE",
                     ),
-                    testGenerationSettings = mapOf(
-                        "maxSchemaCombinations" to maxSchemaCombinations,
-                    ),
+                    testGenerationSettings = settings,
                 )
             )
 

@@ -3,12 +3,18 @@ package art.galushko.openapi.testgen.example.providers
 import io.qameta.allure.Epic
 import io.qameta.allure.Feature
 import io.swagger.v3.oas.models.media.BooleanSchema
+import com.fasterxml.jackson.databind.node.NullNode
+import com.fasterxml.jackson.databind.node.TextNode
+import io.swagger.v3.oas.models.media.ByteArraySchema
+import io.swagger.v3.oas.models.media.DateSchema
+import io.swagger.v3.oas.models.media.DateTimeSchema
 import io.swagger.v3.oas.models.media.IntegerSchema
 import io.swagger.v3.oas.models.media.NumberSchema
 import io.swagger.v3.oas.models.media.ObjectSchema
 import io.swagger.v3.oas.models.media.Schema
 import io.swagger.v3.oas.models.media.StringSchema
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -132,6 +138,55 @@ class SchemaValueProvidersTest {
         }
 
         @Test
+        @DisplayName("should start at the first positive multiple when only multipleOf is set")
+        fun shouldStartAtFirstMultipleWithoutMinimum() {
+            val schema = IntegerSchema().apply { multipleOf = BigDecimal.valueOf(5) }
+            assertThat(provider.provide(schema, 0)).isEqualTo(BigDecimal.valueOf(5))
+            assertThat(provider.provide(schema, 1)).isEqualTo(BigDecimal.TEN)
+        }
+
+        @Test
+        @DisplayName("should start at the first multiple at or above minimum")
+        fun shouldStartAtFirstMultipleAboveMinimum() {
+            val schema = IntegerSchema().apply {
+                minimum = BigDecimal.ONE
+                multipleOf = BigDecimal.valueOf(5)
+            }
+            assertThat(provider.provide(schema, 0)).isEqualTo(BigDecimal.valueOf(5))
+        }
+
+        @Test
+        @DisplayName("should descend from maximum when only an upper bound exists")
+        fun shouldDescendFromMaximum() {
+            val schema = IntegerSchema().apply { maximum = BigDecimal.ZERO }
+            assertThat(provider.provide(schema, 0)).isEqualTo(BigDecimal.ZERO)
+            assertThat(provider.provide(schema, 1)).isEqualTo(BigDecimal.valueOf(-1))
+        }
+
+        @Test
+        @DisplayName("should honor exclusive minimum")
+        fun shouldHonorExclusiveMinimum() {
+            val schema = IntegerSchema().apply {
+                minimum = BigDecimal.valueOf(5)
+                exclusiveMinimum = true
+            }
+            assertThat(provider.provide(schema, 0)).isEqualTo(BigDecimal.valueOf(6))
+        }
+
+        @Test
+        @DisplayName("should fail fast when no value satisfies the constraints")
+        fun shouldFailFastWhenInfeasible() {
+            val schema = IntegerSchema().apply {
+                minimum = BigDecimal.valueOf(6)
+                maximum = BigDecimal.valueOf(9)
+                multipleOf = BigDecimal.valueOf(5)
+            }
+            assertThatThrownBy { provider.provide(schema, 0) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage("Numeric schema has no feasible value: minimum=6, maximum=9, exclusiveMinimum=null, exclusiveMaximum=null, multipleOf=5")
+        }
+
+        @Test
         @DisplayName("should handle IntegerSchema")
         fun shouldHandleIntegerSchema() {
             val result = provider.provide(IntegerSchema(), 0)
@@ -150,6 +205,25 @@ class SchemaValueProvidersTest {
         fun shouldHandleSchemaWithIntegerTypesSet() {
             val schema = Schema<Number>().apply { types = setOf("integer") }
             assertThat(provider.provide(schema, 0)).isEqualTo(BigDecimal.ONE)
+            assertThat(provider.provide(schema, 2)).isEqualTo(BigDecimal.valueOf(3))
+        }
+
+        @Test
+        @DisplayName("should handle full int32 and int64 ranges without overflow or division by zero")
+        fun shouldHandleFullInt32AndInt64Ranges() {
+            val int32Range = IntegerSchema().apply {
+                minimum = BigDecimal.ZERO
+                maximum = BigDecimal.valueOf(4_294_967_295L)
+            }
+            assertThat(provider.provide(int32Range, 0)).isEqualTo(BigDecimal.ZERO)
+            assertThat(provider.provide(int32Range, 1)).isEqualTo(BigDecimal.ONE)
+
+            val int64Range = IntegerSchema().apply {
+                minimum = BigDecimal.valueOf(Long.MIN_VALUE)
+                maximum = BigDecimal.valueOf(Long.MAX_VALUE)
+            }
+            assertThat(provider.provide(int64Range, 0)).isEqualTo(BigDecimal.valueOf(Long.MIN_VALUE))
+            assertThat(provider.provide(int64Range, 1)).isEqualTo(BigDecimal.valueOf(Long.MIN_VALUE + 1L))
         }
     }
 
@@ -179,6 +253,20 @@ class SchemaValueProvidersTest {
             assertThat(provider.provide(schema, 0)).isEqualTo("fixed")
             assertThat(provider.provide(schema, 1)).isEqualTo("fixed")
             assertThat(provider.provide(schema, 100)).isEqualTo("fixed")
+        }
+
+        @Test
+        @DisplayName("should normalize non-primitive const values and treat NullNode as null")
+        fun shouldNormalizeConstValues() {
+            val dateTimeSchema = DateTimeSchema().also {
+                it.setConst(java.time.OffsetDateTime.parse("2023-12-25T10:15:00Z"))
+            }
+            val textNodeSchema = Schema<Any>().also { it.setConst(TextNode("const-val")) }
+            val nullNodeSchema = Schema<Any>().also { it.setConst(NullNode.instance) }
+
+            assertThat(provider.provide(dateTimeSchema, 0)).isEqualTo("2023-12-25T10:15:00Z")
+            assertThat(provider.provide(textNodeSchema, 0)).isEqualTo("const-val")
+            assertThat(provider.provide(nullNodeSchema, 0)).isNull()
         }
     }
 
@@ -217,6 +305,45 @@ class SchemaValueProvidersTest {
                 addEnumItem("blue")
             }
             assertThat(provider.provide(schema, variationIndex)).isEqualTo(expected)
+        }
+
+        @Test
+        @DisplayName("should skip null and NullNode enum entries and return null when all entries are null")
+        fun shouldSkipNullEntriesInEnum() {
+            val mixedSchema = StringSchema().apply {
+                nullable = true
+                enum = listOf(null, "zeta")
+            }
+            val mixedJsonNodeSchema = Schema<Any>().apply {
+                enum = listOf(NullNode.instance, TextNode("alpha"))
+            }
+            val allNullSchema = StringSchema().apply {
+                nullable = true
+                enum = listOf(null)
+            }
+
+            assertThat(provider.provide(mixedSchema, 0)).isEqualTo("zeta")
+            assertThat(provider.provide(mixedSchema, 1)).isEqualTo("zeta")
+            assertThat(provider.provide(mixedJsonNodeSchema, 0)).isEqualTo("alpha")
+            assertThat(provider.provide(allNullSchema, 0)).isNull()
+        }
+
+        @Test
+        @DisplayName("should normalize temporal, date, and byte-array enum values")
+        fun shouldNormalizeNonPrimitiveEnumValues() {
+            val dateTimeSchema = DateTimeSchema().apply {
+                addEnumItem(java.time.OffsetDateTime.parse("2023-12-25T10:15:00Z"))
+            }
+            val dateSchema = DateSchema().apply {
+                addEnumItem(java.util.Date.from(java.time.Instant.parse("2023-12-25T00:00:00Z")))
+            }
+            val byteSchema = ByteArraySchema().apply {
+                addEnumItem(byteArrayOf(1, 2))
+            }
+
+            assertThat(provider.provide(dateTimeSchema, 0)).isEqualTo("2023-12-25T10:15:00Z")
+            assertThat(provider.provide(dateSchema, 0)).isEqualTo("2023-12-25")
+            assertThat(provider.provide(byteSchema, 0)).isEqualTo("AQI=")
         }
     }
 
@@ -419,7 +546,7 @@ class SchemaValueProvidersTest {
         fun shouldRespectMinLengthConstraint() {
             val schema = StringSchema().apply { minLength = 5 }
             val result = provider.provide(schema, 0) as String
-            assertThat(result).hasSize(6) // baseLength = maxLength ?: (minLength + 1)
+            assertThat(result).isEqualTo("aaaaa") // baseline is the shortest valid string
         }
 
         @Test
@@ -427,7 +554,26 @@ class SchemaValueProvidersTest {
         fun shouldRespectMaxLengthConstraint() {
             val schema = StringSchema().apply { maxLength = 3 }
             val result = provider.provide(schema, 0) as String
-            assertThat(result).hasSize(3)
+            assertThat(result).isEqualTo("a") // maxLength no longer inflates the baseline
+        }
+
+        @Test
+        @DisplayName("should fail fast when minLength exceeds the string payload limit")
+        fun shouldFailFastAboveMaxStringLength() {
+            val bounded = PlainStringValueProvider(maxStringLength = 10)
+            val schema = StringSchema().apply { minLength = 11 }
+            assertThatThrownBy { bounded.provide(schema, 0) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage("String is unrepresentable: minLength 11 exceeds exampleValues.maxStringLength 10")
+        }
+
+        @Test
+        @DisplayName("should not repeat values when validChars contains a character twice")
+        fun shouldIgnoreRepeatedValidChars() {
+            val provider = PlainStringValueProvider(validCharsString = "aabbc")
+            val schema = StringSchema().maxLength(1)
+
+            assertThat((0..2).map { provider.provide(schema, it) }).containsExactly("a", "b", "c")
         }
 
         @Test
@@ -443,10 +589,40 @@ class SchemaValueProvidersTest {
         @DisplayName("should handle large variationIndex with multiple chars")
         fun shouldHandleLargeVariationIndexWithMultipleChars() {
             val schema = StringSchema().apply { maxLength = 5 }
-            // 62 is base, so variationIndex 62 should wrap and produce 2 chars
+            // 62 is base, so variationIndex 62 needs 2 chars: "10" in base-62 -> 'b' and 'a'
             val result = provider.provide(schema, 62) as String
-            assertThat(result).hasSize(5)
-            assertThat(result).endsWith("ba") // 62 in base-62 is "10" -> chars 'b' and 'a'
+            assertThat(result).isEqualTo("ba")
+        }
+
+        @Test
+        @DisplayName("should terminate cleanly with single-character alphabet and positive variationIndex")
+        fun shouldTerminateWithSingleCharAlphabet() {
+            val unaryProvider = PlainStringValueProvider(validCharsString = "x", maxStringLength = 5)
+            val schema = StringSchema().apply { maxLength = 4 }
+
+            assertThat(unaryProvider.provide(schema, 0)).isEqualTo("x")
+            assertThat(unaryProvider.provide(schema, 1)).isEqualTo("xx")
+            assertThat(unaryProvider.provide(schema, 2)).isEqualTo("xxx")
+            assertThat(unaryProvider.provide(schema, 10)).isEqualTo("xxxx")
+
+            val boundedUnary = StringSchema().apply {
+                minLength = 2
+                maxLength = 3
+            }
+            assertThat(unaryProvider.provide(boundedUnary, 0)).isEqualTo("xx")
+            assertThat(unaryProvider.provide(boundedUnary, 1)).isEqualTo("xxx")
+        }
+
+        @Test
+        @DisplayName("should return empty string when maxLength is 0 and reject empty alphabet")
+        fun shouldHandleZeroMaxLengthAndEmptyAlphabet() {
+            val zeroSchema = StringSchema().apply { maxLength = 0 }
+            assertThat(provider.provide(zeroSchema, 0)).isEqualTo("")
+
+            val emptyAlphabet = PlainStringValueProvider(validCharsString = "")
+            assertThatThrownBy { emptyAlphabet.provide(StringSchema(), 0) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage("validCharsString must not be empty")
         }
     }
 

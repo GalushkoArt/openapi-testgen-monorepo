@@ -1,72 +1,42 @@
-# Distribution-Bundle Module
+# Distribution-bundle module
 
-Unified entry point for OpenAPI test generation.
+Bundles `core`, `pattern-support`, and `generator-template`, and provides `TestGenerationRunner` and `DistributionDefaults` for the CLI, Gradle plugin, and JVM embedders.
 
-This module bundles `core`, `pattern-support`, and `generator-template` into a single dependency
-with a high-level API. It's the foundation for both the CLI and Gradle plugin, providing
-`TestGenerationRunner` for simplified execution.
-
-## Features
-
-- Single dependency for all standard test generation features
-- `TestGenerationRunner` with builder-pattern API
-- Pre-configured defaults (template + pattern support)
-- Pluggable reporting via `TestGenerationReporter`
-- Structured results via `TestGenerationResult` sealed class
-
-## Usage
-
-For CLI and Gradle plugin usage, this module is an internal dependency. For custom tooling:
+## Installation and quick start
 
 ```kotlin
 dependencies {
     implementation("art.galushko.openapi.testgen:distribution-bundle:<version>")
+    implementation("org.slf4j:slf4j-api:2.0.20")
 }
 ```
 
 ```kotlin
-import org.slf4j.LoggerFactory
-
 val runner = TestGenerationRunner.withDefaults(
-    reporter = Slf4jReporter(LoggerFactory.getLogger("openapi-testgen"))
+    reporter = Slf4jReporter(LoggerFactory.getLogger("openapi-testgen")),
 )
-
 val result = runner.execute(
     config = null,
     overrides = TestGeneratorOverrides(
         specFile = "openapi.yaml",
         outputDir = Path.of("build/generated"),
         generatorId = "test-suite-writer",
-        generatorOptions = mapOf(
-            "format" to "json",
-            "outputFileName" to "test-suites.json",
-        ),
+        generatorOptions = mapOf("format" to "json", "outputFileName" to "test-suites.json"),
     ),
 )
-
-println(result)
+if (result is TestGenerationResult.Failure) {
+    error("Generation failed (testsWritten=${result.testsWritten}): ${result.message}")
+}
 ```
-
-## Components
-
-| Component | Description |
-|-----------|-------------|
-| `TestGenerationRunner` | Builder-pattern entry point |
-| `TestGenerationReporter` | Interface for output customization |
-| `TestGenerationResult` | Sealed class for success/failure handling |
-| `DistributionDefaults` | Factory for standard modules and settings |
-| `Slf4jReporter` | Default SLF4J-based reporter |
 
 ## Documentation
 
-- [Module Overview](https://docs.galushko.art/openapi-test-generator/modules/distribution-bundle/)
-- [Getting Started](https://docs.galushko.art/openapi-test-generator/getting-started/)
-- [Distribution Settings](https://docs.galushko.art/openapi-test-generator/reference/distribution-settings/)
-- [API Reference (Dokka)](https://docs.galushko.art/openapi-test-generator/api/)
+- [Distribution-bundle module](https://docs.galushko.art/openapi-test-generator/modules/distribution-bundle/)
+- [Distribution settings](https://docs.galushko.art/openapi-test-generator/reference/distribution-settings/)
+- [API reference (Dokka)](https://docs.galushko.art/openapi-test-generator/api/distribution-bundle/index.html)
 
 ## Development
 
 ```bash
-./gradlew :distribution-bundle:test
 ./gradlew :distribution-bundle:check
 ```

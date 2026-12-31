@@ -14,29 +14,34 @@ public class CombinationBudget(
     private val limit: Int,
     private val errorContext: ErrorContext,
 ) {
-    private var used: Int = 0
+    private var used: Long = 0L
 
     /**
      * Current number of combinations generated.
      */
     public val combinationsUsed: Int
-        get() = used
+        get() = used.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
     /**
      * Records additional combinations and throws if the budget exceeded.
      *
-     * @param count Number of new combinations to add
+     * @param count Number of new combinations to add (must be non-negative)
+     * @throws IllegalArgumentException if [count] is negative
      * @throws BudgetExceededException if adding these combinations would exceed the limit
      */
     public fun consume(count: Int) {
-        used += count
-        if (used > limit) {
+        require(count >= 0) { "Combination count must be non-negative, was $count" }
+        val next = used + count.toLong()
+        if (next > limit.toLong()) {
+            // Latch exhausted state while avoiding 32-bit signed overflow wrap-around
+            used = next.coerceAtMost(Int.MAX_VALUE.toLong())
             throw BudgetExceededException(
                 budgetType = BudgetExceededException.BudgetType.SCHEMA_COMBINATIONS,
                 context = errorContext,
-                used = used,
+                used = combinationsUsed,
                 limit = limit,
             )
         }
+        used = next
     }
 }

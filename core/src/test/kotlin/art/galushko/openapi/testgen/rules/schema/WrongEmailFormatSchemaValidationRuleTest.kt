@@ -25,14 +25,14 @@ class WrongEmailFormatSchemaValidationRuleTest : ValidationRuleTest() {
         Arguments.of(
             "String schema with email format",
             StringSchema().format("email"),
-            sequenceOf("invalid.email@example")
+            sequenceOf("invalid.email.example.com")
         ),
         Arguments.of("String schema without format", StringSchema(), emptySequence<Any>()),
         Arguments.of("String schema with different format", StringSchema().format("uuid"), emptySequence<Any>()),
         Arguments.of(
             "Integer schema with email format",
             IntegerSchema().format("email"),
-            sequenceOf("invalid.email@example")
+            sequenceOf("invalid.email.example.com")
         )
     )
 
@@ -44,7 +44,7 @@ class WrongEmailFormatSchemaValidationRuleTest : ValidationRuleTest() {
 
         RFC 5322 Compliance:
         Valid email format: local-part@domain (e.g., user@example.com)
-        The test value 'invalid.email@example' violates RFC 5322 by missing a valid top-level domain.
+        The test value 'invalid.email.example.com' violates RFC 5322 by missing a valid top-level domain.
 
         Per RFC 5322, a valid email must have:
         - Local part (before @)

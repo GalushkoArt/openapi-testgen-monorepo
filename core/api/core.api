@@ -90,6 +90,14 @@ public final class art/galushko/openapi/testgen/config/ParserSettings$Companion 
 	public static synthetic fun fromMap$default (Lart/galushko/openapi/testgen/config/ParserSettings$Companion;Ljava/util/Map;Lart/galushko/openapi/testgen/config/ParserSettings;ILjava/lang/Object;)Lart/galushko/openapi/testgen/config/ParserSettings;
 }
 
+public final class art/galushko/openapi/testgen/config/ResponseAssertion : java/lang/Enum {
+	public static final field EXACT Lart/galushko/openapi/testgen/config/ResponseAssertion;
+	public static final field STATUS Lart/galushko/openapi/testgen/config/ResponseAssertion;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lart/galushko/openapi/testgen/config/ResponseAssertion;
+	public static fun values ()[Lart/galushko/openapi/testgen/config/ResponseAssertion;
+}
+
 public final class art/galushko/openapi/testgen/config/TestGenerationEngine {
 	public static final field INSTANCE Lart/galushko/openapi/testgen/config/TestGenerationEngine;
 	public final fun createArtifactGenerator (Lart/galushko/openapi/testgen/config/TestGeneratorExecutionOptions;Ljava/util/List;)Lart/galushko/openapi/testgen/spi/ArtifactGenerator;
@@ -116,14 +124,15 @@ public final class art/galushko/openapi/testgen/config/TestGenerationModule$Defa
 public final class art/galushko/openapi/testgen/config/TestGenerationSettings {
 	public static final field Companion Lart/galushko/openapi/testgen/config/TestGenerationSettings$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;ILjava/util/Map;IIILjava/util/Map;Lart/galushko/openapi/testgen/model/error/ErrorMode;ZILart/galushko/openapi/testgen/example/config/ExampleValueSettings;)V
-	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;ILjava/util/Map;IIILjava/util/Map;Lart/galushko/openapi/testgen/model/error/ErrorMode;ZILart/galushko/openapi/testgen/example/config/ExampleValueSettings;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;ILjava/util/Map;IIILjava/util/Map;Lart/galushko/openapi/testgen/model/error/ErrorMode;ZILart/galushko/openapi/testgen/example/config/ExampleValueSettings;Lart/galushko/openapi/testgen/config/ResponseAssertion;)V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;ILjava/util/Map;IIILjava/util/Map;Lart/galushko/openapi/testgen/model/error/ErrorMode;ZILart/galushko/openapi/testgen/example/config/ExampleValueSettings;Lart/galushko/openapi/testgen/config/ResponseAssertion;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/Map;
 	public final fun component10 ()Ljava/util/Map;
 	public final fun component11 ()Lart/galushko/openapi/testgen/model/error/ErrorMode;
 	public final fun component12 ()Z
 	public final fun component13 ()I
 	public final fun component14 ()Lart/galushko/openapi/testgen/example/config/ExampleValueSettings;
+	public final fun component15 ()Lart/galushko/openapi/testgen/config/ResponseAssertion;
 	public final fun component2 ()Ljava/util/Map;
 	public final fun component3 ()Ljava/util/Set;
 	public final fun component4 ()Ljava/util/Set;
@@ -132,8 +141,8 @@ public final class art/galushko/openapi/testgen/config/TestGenerationSettings {
 	public final fun component7 ()I
 	public final fun component8 ()I
 	public final fun component9 ()I
-	public final fun copy (Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;ILjava/util/Map;IIILjava/util/Map;Lart/galushko/openapi/testgen/model/error/ErrorMode;ZILart/galushko/openapi/testgen/example/config/ExampleValueSettings;)Lart/galushko/openapi/testgen/config/TestGenerationSettings;
-	public static synthetic fun copy$default (Lart/galushko/openapi/testgen/config/TestGenerationSettings;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;ILjava/util/Map;IIILjava/util/Map;Lart/galushko/openapi/testgen/model/error/ErrorMode;ZILart/galushko/openapi/testgen/example/config/ExampleValueSettings;ILjava/lang/Object;)Lart/galushko/openapi/testgen/config/TestGenerationSettings;
+	public final fun copy (Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;ILjava/util/Map;IIILjava/util/Map;Lart/galushko/openapi/testgen/model/error/ErrorMode;ZILart/galushko/openapi/testgen/example/config/ExampleValueSettings;Lart/galushko/openapi/testgen/config/ResponseAssertion;)Lart/galushko/openapi/testgen/config/TestGenerationSettings;
+	public static synthetic fun copy$default (Lart/galushko/openapi/testgen/config/TestGenerationSettings;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;ILjava/util/Map;IIILjava/util/Map;Lart/galushko/openapi/testgen/model/error/ErrorMode;ZILart/galushko/openapi/testgen/example/config/ExampleValueSettings;Lart/galushko/openapi/testgen/config/ResponseAssertion;ILjava/lang/Object;)Lart/galushko/openapi/testgen/config/TestGenerationSettings;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getErrorMode ()Lart/galushko/openapi/testgen/model/error/ErrorMode;
 	public final fun getExampleValues ()Lart/galushko/openapi/testgen/example/config/ExampleValueSettings;
@@ -148,6 +157,7 @@ public final class art/galushko/openapi/testgen/config/TestGenerationSettings {
 	public final fun getMaxSchemaDepth ()I
 	public final fun getMaxTestCasesPerOperation ()I
 	public final fun getOverrideBasicTestData ()Ljava/util/Map;
+	public final fun getResponseAssertion ()Lart/galushko/openapi/testgen/config/ResponseAssertion;
 	public final fun getValidSecurityValues ()Ljava/util/Map;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -422,16 +432,27 @@ public final class art/galushko/openapi/testgen/testdata/SchemaExampleValueGener
 }
 
 public final class art/galushko/openapi/testgen/testdata/SecurityValueProvider {
+	public static final field Companion Lart/galushko/openapi/testgen/testdata/SecurityValueProvider$Companion;
 	public fun <init> ()V
 	public fun <init> (Ljava/util/Map;)V
 	public synthetic fun <init> (Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAuthorizationSchemaValue (Ljava/util/List;)Ljava/lang/String;
 	public final fun getValidApiKeyValue (Lart/galushko/openapi/testgen/spi/SecuritySchemeToScope;)Ljava/lang/String;
+	public final fun hasScopedCredential (Lart/galushko/openapi/testgen/spi/SecuritySchemeToScope;)Z
+	public static final fun scopedKey (Ljava/lang/String;Ljava/util/Collection;)Ljava/lang/String;
+}
+
+public final class art/galushko/openapi/testgen/testdata/SecurityValueProvider$Companion {
+	public final fun scopedKey (Ljava/lang/String;Ljava/util/Collection;)Ljava/lang/String;
 }
 
 public final class art/galushko/openapi/testgen/testdata/ValidCaseBuilder {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/swagger/v3/oas/models/Operation;Lio/swagger/v3/oas/models/OpenAPI;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/swagger/v3/oas/models/Operation;Lio/swagger/v3/oas/models/OpenAPI;Lart/galushko/openapi/testgen/testdata/SecurityValueProvider;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/swagger/v3/oas/models/Operation;Lio/swagger/v3/oas/models/OpenAPI;Lart/galushko/openapi/testgen/testdata/SecurityValueProvider;Lart/galushko/openapi/testgen/example/generator/SchemaExampleValueGenerator;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/swagger/v3/oas/models/Operation;Lio/swagger/v3/oas/models/OpenAPI;Lart/galushko/openapi/testgen/testdata/SecurityValueProvider;Lart/galushko/openapi/testgen/example/generator/SchemaExampleValueGenerator;Lart/galushko/openapi/testgen/example/response/ResponseExampleExtractor;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/swagger/v3/oas/models/Operation;Lio/swagger/v3/oas/models/OpenAPI;Lart/galushko/openapi/testgen/testdata/SecurityValueProvider;Lart/galushko/openapi/testgen/example/generator/SchemaExampleValueGenerator;Lart/galushko/openapi/testgen/example/response/ResponseExampleExtractor;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/swagger/v3/oas/models/Operation;Lio/swagger/v3/oas/models/OpenAPI;Lart/galushko/openapi/testgen/testdata/SecurityValueProvider;Lart/galushko/openapi/testgen/example/generator/SchemaExampleValueGenerator;Lart/galushko/openapi/testgen/example/response/ResponseExampleExtractor;Lart/galushko/openapi/testgen/example/openapi/SchemaMerger;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/swagger/v3/oas/models/Operation;Lio/swagger/v3/oas/models/OpenAPI;Lart/galushko/openapi/testgen/testdata/SecurityValueProvider;Lart/galushko/openapi/testgen/example/generator/SchemaExampleValueGenerator;Lart/galushko/openapi/testgen/example/response/ResponseExampleExtractor;Lart/galushko/openapi/testgen/example/openapi/SchemaMerger;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun generateValidCase ()Lart/galushko/openapi/testgen/model/error/Outcome;
 }
 

@@ -1,7 +1,9 @@
 package art.galushko.openapi.testgen.plugin
 
+import groovy.lang.GString
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.codehaus.groovy.runtime.GStringImpl
 import org.gradle.api.Project
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.BeforeEach
@@ -28,6 +30,8 @@ class OpenApiTestGeneratorTaskIntegrationTest {
             .build()
         task = project.tasks.register("generateTests", OpenApiTestGeneratorTask::class.java).get()
     }
+
+    private fun gstring(value: String): GString = GStringImpl(arrayOf(value), arrayOf("", ""))
 
     @Nested
     @DisplayName("generate with valid spec")
@@ -57,6 +61,43 @@ class OpenApiTestGeneratorTaskIntegrationTest {
             assertThat(outputDir.toFile().exists()).isTrue()
             val generatedFiles = outputDir.toFile().listFiles()
             assertThat(generatedFiles).isNotEmpty()
+        }
+
+        @Test
+        @DisplayName("should accept interpolated Groovy strings in generatorOptions")
+        fun shouldAcceptGroovyStringsInGeneratorOptions() {
+            val specContent = this::class.java.getResourceAsStream("/openapi-minimal.yaml")?.reader()?.readText()
+                ?: error("Cannot read test spec file")
+            Files.writeString(tempDir.resolve("openapi.yaml"), specContent)
+
+            task.specFile.set("openapi.yaml")
+            task.outputDir.set(project.layout.projectDirectory.dir("generated-groovy"))
+            task.generator.set("template")
+            task.generatorOptions.put("templateSet", gstring("restassured-kotlin"))
+            task.generatorOptions.put("templateVariables", mapOf("classSuffix" to gstring("Spec")))
+
+            task.generate()
+
+            val names = tempDir.resolve("generated-groovy").toFile().walk().filter { it.isFile }.map { it.name }.toList()
+            assertThat(names).isNotEmpty().allMatch { it.endsWith("Spec.kt") }
+        }
+
+        @Test
+        @DisplayName("should accept interpolated Groovy strings in testGenerationSettings")
+        fun shouldAcceptGroovyStringsInTestGenerationSettings() {
+            val specContent = this::class.java.getResourceAsStream("/openapi-minimal.yaml")?.reader()?.readText()
+                ?: error("Cannot read test spec file")
+            Files.writeString(tempDir.resolve("openapi.yaml"), specContent)
+
+            task.specFile.set("openapi.yaml")
+            task.outputDir.set(project.layout.projectDirectory.dir("generated-groovy-settings"))
+            task.generator.set("test-suite-writer")
+            task.generatorOptions.put("outputMode", "MULTIPLE_FILES")
+            task.testGenerationSettings.includeOperations.put("/users", listOf(gstring("GET")))
+
+            task.generate()
+
+            assertThat(tempDir.resolve("generated-groovy-settings").toFile().list()).containsExactly("listUsers.json")
         }
 
         @Test
@@ -159,6 +200,7 @@ class OpenApiTestGeneratorTaskIntegrationTest {
         }
 
         @Test
+        @Suppress("DEPRECATION")
         @DisplayName("should apply logLevel setting")
         fun shouldApplyLogLevelSetting() {
             val specContent = this::class.java.getResourceAsStream("/openapi-minimal.yaml")?.reader()?.readText()

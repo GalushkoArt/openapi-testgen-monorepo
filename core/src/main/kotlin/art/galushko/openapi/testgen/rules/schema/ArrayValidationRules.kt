@@ -6,6 +6,7 @@ import art.galushko.openapi.testgen.generation.TestGenerationContext
 import art.galushko.openapi.testgen.spi.RuleValue
 import art.galushko.openapi.testgen.spi.SimpleSchemaValidationRule
 import art.galushko.openapi.testgen.testdata.tryGetExample
+import io.swagger.v3.oas.models.media.ArraySchema
 import io.swagger.v3.oas.models.media.Schema
 import kotlin.math.max
 
@@ -37,9 +38,10 @@ internal class BelowMinItemsArraySchemaValidationRule : SimpleSchemaValidationRu
  *
  * Inputs: array schema with `maxItems` and items schema.
  * Output: single [RuleValue] containing an array of size `maxItems + 1`.
- * Constraints: returns empty when schema is not an array or lacks `maxItems`/items.
+ * Constraints: returns empty when schema is not an array, lacks `maxItems`/items, or `maxItems + 1` exceeds
+ * `exampleValues.maxArrayItems` (reported as unrepresentable).
  * Determinism: deterministic for identical schema/context.
- * Settings: example generation follows `TestGenerationSettings.exampleValues`.
+ * Settings: example generation follows `TestGenerationSettings.exampleValues`; `exampleValues.maxArrayItems` bounds allocation.
  */
 internal class AboveMaxItemsArraySchemaValidationRule : SimpleSchemaValidationRule {
     override fun getRuleName(): String = "Above Max Items Array"
@@ -47,11 +49,18 @@ internal class AboveMaxItemsArraySchemaValidationRule : SimpleSchemaValidationRu
         val s = tryGetSchemaFromRef(schema, context.openAPI)
         if (!(isArray(s) && s.maxItems != null && s.items != null)) return emptySequence()
         val max = s.maxItems
-        val values = (0..<(max + 1)).map {
-            val index = if (s.uniqueItems == true) it else 0
-            tryGetExample(context, schema, s) {
-                context.schemaExampleValueGenerator.getExampleValue("arrayItem", s.items, context.openAPI, index)
-            }
+        if (max < 0) return emptySequence()
+        val targetCount = max.toLong() + 1L
+        val limit = context.schemaExampleValueGenerator.options.maxArrayItems
+        if (targetCount > limit) {
+            logUnrepresentable(context, "an array of $targetCount items exceeds exampleValues.maxArrayItems $limit")
+            return emptySequence()
+        }
+        // Generated like a valid array of that size, so that only `maxItems` is violated whenever the item type allows it.
+        val oversized = ArraySchema().minItems(targetCount.toInt()).uniqueItems(s.uniqueItems)
+        val values = tryGetExample(context, schema, s) {
+            // The items are one level below the array, and there they start at 0 like the items of the other array rules.
+            context.schemaExampleValueGenerator.getExampleArrayValuesByItem("arrayItem", oversized, s.items, context.openAPI, depth = -1)
         }
         return listOf(RuleValue(getRuleName(), values)).asSequence()
     }
@@ -73,13 +82,18 @@ internal class NonUniqueItemsArraySchemaValidationRule : SimpleSchemaValidationR
         val s = tryGetSchemaFromRef(schema, context.openAPI)
         val singleItemArray = s.maxItems != null && s.maxItems <= 1
         if (!isArray(s) || s.uniqueItems != true || singleItemArray || s.items == null) return emptySequence()
-        val values = (0..<max(2, schema.minItems ?: 2)).map {
+        val targetSize = max(2, s.minItems ?: 2)
+        val limit = context.schemaExampleValueGenerator.options.maxArrayItems
+        if (targetSize > limit) {
+            logUnrepresentable(context, "an array of $targetSize items exceeds exampleValues.maxArrayItems $limit")
+            return emptySequence()
+        }
+        // The first two items are equal, the others differ from them whenever the item type allows it.
+        val values = List(targetSize) { index ->
             tryGetExample(context, schema, s) {
-                context.schemaExampleValueGenerator.getExampleValue("arrayItem", s.items, context.openAPI, it)
+                context.schemaExampleValueGenerator.getExampleValue("arrayItem", s.items, context.openAPI, variationIndex = if (index < 2) 0 else index)
             }
-        }.toMutableList()
-        values[1] = values[0]
-        return listOf(RuleValue(getRuleName(), values.toList())).asSequence()
+        }
+        return listOf(RuleValue(getRuleName(), values)).asSequence()
     }
 }
-

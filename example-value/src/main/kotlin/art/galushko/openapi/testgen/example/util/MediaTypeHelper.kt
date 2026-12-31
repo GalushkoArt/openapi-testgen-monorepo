@@ -48,17 +48,20 @@ public object MediaTypePrioritizer {
     private const val PRIORITY_XWWW_FORM_URLENCODED = 9
     private const val PRIORITY_OTHER = 10
 
+    private val MEDIA_TYPE_COMPARATOR: Comparator<String> = compareBy<String> { priority(it) }
+        .thenBy { normalizeMediaTypeName(it) }
+
     /**
      * Returns media type keys ordered by priority for example extraction.
      *
      * @param content the OpenAPI Content object containing media types
      * @return list of media type keys in priority order
      */
-    public fun orderedMediaTypeKeys(content: Content): List<String> =
-        content.keys.sortedWith(
-            compareBy<String> { priority(it) }
-                .thenBy { normalizeMediaTypeName(it) }
-        )
+    public fun orderedMediaTypeKeys(content: Content): List<String> = when (content.size) {
+        0 -> emptyList()
+        1 -> listOf(content.keys.first())
+        else -> content.keys.sortedWith(MEDIA_TYPE_COMPARATOR)
+    }
 
     public fun isExpectedStructuredSchema(mediaType: String): Boolean = priority(mediaType) != PRIORITY_OTHER
 

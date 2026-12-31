@@ -13,9 +13,16 @@ import io.swagger.v3.oas.models.media.Schema
 public class EmailValueProvider(
     public val emailTemplate: String = DEFAULT_EMAIL_TEMPLATE
 ) : SchemaValueProvider {
+    private val baselineValue: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        emailTemplate.format(0)
+    }
+
     override fun provide(schema: Schema<*>, variationIndex: Int): Any? {
-        if (!isString(schema) || schema.format != FormatConsts.EMAIL) {
+        if (schema.format != FormatConsts.EMAIL || !isString(schema)) {
             return null
+        }
+        if (variationIndex == 0) {
+            return baselineValue
         }
         return emailTemplate.format(variationIndex)
     }

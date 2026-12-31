@@ -3,6 +3,7 @@ package art.galushko.openapi.testgen.example.util
 import io.qameta.allure.Epic
 import io.qameta.allure.Feature
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -97,6 +98,31 @@ class CartesianProductTest {
         )
     }
 
+    @Test
+    @DisplayName("should return empty list when any dimension is empty")
+    fun shouldReturnEmptyListWhenAnyDimensionIsEmpty() {
+        val input = listOf(listOf(1, 2), emptyList(), listOf(3, 4))
+
+        assertThat(input.cartesianProduct()).isEmpty()
+    }
+
+    @Test
+    @DisplayName("should preserve lexicographical order with rightmost axis varying fastest")
+    fun shouldPreserveLexicographicalOrder() {
+        val input = listOf(listOf(1, 2), listOf("a", "b"), listOf(true, false))
+
+        assertThat(input.cartesianProduct()).containsExactly(
+            listOf(1, "a", true),
+            listOf(1, "a", false),
+            listOf(1, "b", true),
+            listOf(1, "b", false),
+            listOf(2, "a", true),
+            listOf(2, "a", false),
+            listOf(2, "b", true),
+            listOf(2, "b", false),
+        )
+    }
+
     @ParameterizedTest(name = "sizes {0}x{1} should produce {2} combinations")
     @MethodSource("sizeProvider")
     @DisplayName("should produce expected number of combinations")
@@ -113,6 +139,16 @@ class CartesianProductTest {
         val result = input.cartesianProduct()
 
         assertThat(result).hasSize(expectedSize)
+    }
+
+    @Test
+    @DisplayName("should fail fast before allocation when product exceeds supported capacity")
+    fun shouldFailFastWhenProductOverflows() {
+        val huge = List(31) { listOf(0, 1) }
+
+        assertThatThrownBy { huge.cartesianProduct() }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("exceeds maximum supported capacity")
     }
 
     companion object {

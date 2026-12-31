@@ -62,7 +62,7 @@
   "name":"art.galushko.openapi.testgen.generator.template.GenericClassTemplateContext",
   "allDeclaredFields":true,
   "allDeclaredMethods":true,
-  "methods":[{"name":"getClassName","parameterTypes":[] }, {"name":"getCustomVariables","parameterTypes":[] }, {"name":"getFileHeaderComment","parameterTypes":[] }, {"name":"getMethods","parameterTypes":[] }, {"name":"getOperationName","parameterTypes":[] }]
+  "methods":[{"name":"getClassName","parameterTypes":[] }, {"name":"getCustomVariables","parameterTypes":[] }, {"name":"getFileHeaderComment","parameterTypes":[] }, {"name":"getMethods","parameterTypes":[] }, {"name":"getOperationName","parameterTypes":[] }, {"name":"getSpringBootTest","parameterTypes":[] }, {"name":"getUseJackson3","parameterTypes":[] }]
 },
 {
   "name":"art.galushko.openapi.testgen.generator.template.GenericMethodTemplateContext",
@@ -75,6 +75,13 @@
   "allDeclaredFields":true,
   "allDeclaredMethods":true,
   "methods":[{"name":"getEscapedValue","parameterTypes":[] }, {"name":"getKey","parameterTypes":[] }, {"name":"getValue","parameterTypes":[] }]
+},
+{
+  "name":"art.galushko.openapi.testgen.model.ExpectedBodyKind",
+  "allDeclaredFields":true,
+  "allPublicMethods":true,
+  "allDeclaredConstructors":true,
+  "queryAllDeclaredMethods":true
 },
 {
   "name":"art.galushko.openapi.testgen.model.KeyValuePair",
@@ -501,6 +508,7 @@
   "name":"io.swagger.v3.oas.models.media.Schema",
   "allDeclaredFields":true,
   "allPublicMethods":true,
+  "allPublicConstructors":true,
   "allDeclaredClasses":true,
   "queryAllDeclaredMethods":true,
   "queryAllDeclaredConstructors":true,

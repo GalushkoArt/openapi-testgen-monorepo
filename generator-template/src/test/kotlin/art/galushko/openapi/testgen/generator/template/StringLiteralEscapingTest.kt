@@ -10,9 +10,9 @@ import org.junit.jupiter.params.provider.MethodSource
 import java.util.stream.Stream
 
 @Epic("Generator")
-@Feature("MustacheLambdas")
+@Feature("String literal escaping")
 @DisplayName("escapeString Lambda Tests")
-class MustacheLamdasTest {
+class StringLiteralEscapingTest {
     fun escapeStringProvider(): Stream<Arguments> = Stream.of(
         // Basic string - no escaping needed
         Arguments.of("Basic string unchanged", "hello", "hello"),
@@ -94,7 +94,7 @@ class MustacheLamdasTest {
         input: Any,
         expected: Any,
     ) {
-        val result = escapeString(input)
+        val result = ESCAPE_STRING_FUNCTION.apply(input)
 
         assertThat(result).isEqualTo(expected)
     }

@@ -1,0 +1,120 @@
+swagger: "2.0"
+info:
+  title: Native Parity Swagger 2.0 API
+  version: "1.0"
+  x-api-owner: parity-team
+host: api.example.test
+basePath: /v2
+schemes:
+  - https
+consumes:
+  - application/json
+produces:
+  - application/json
+securityDefinitions:
+  BasicAuth:
+    type: basic
+  OAuth2:
+    type: oauth2
+    flow: application
+    tokenUrl: https://auth.example.test/token
+    scopes:
+      records:read: Read records
+      records:write: Write records
+  ApiKeyAuth:
+    type: apiKey
+    name: X-Api-Key
+    in: header
+paths:
+  /records:
+    post:
+      operationId: createRecord
+      security:
+        - BasicAuth: []
+        - OAuth2:
+            - records:write
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/RecordRequest"
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: "#/definitions/RecordRequest"
+        "400":
+          description: Bad Request
+  /scores:
+    post:
+      operationId: submitScore
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/ScoreLimit"
+      responses:
+        "200":
+          description: OK
+  /records/batch:
+    post:
+      operationId: createRecordBatch
+      security:
+        - BasicAuth: []
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/RecordBatch"
+      responses:
+        "201":
+          description: Created
+definitions:
+  ScoreLimit:
+    type: integer
+    minimum: 10
+    maximum: 100
+  RecordRequest:
+    type: object
+    required:
+      - recordId
+      - createdDate
+      - updatedAt
+      - payloadBytes
+      - score
+    xml:
+      name: RecordRequest
+      prefix: rec
+    properties:
+      recordId:
+        type: string
+        format: uuid
+        example: "123e4567-e89b-12d3-a456-426614174000"
+      createdDate:
+        type: string
+        format: date
+        example: 2025-06-15
+      updatedAt:
+        type: string
+        format: date-time
+        example: 2025-06-15T10:30:00Z
+      payloadBytes:
+        type: string
+        format: byte
+        example: "dGVzdA=="
+      score:
+        $ref: "#/definitions/ScoreLimit"
+      label:
+        type: string
+        minLength: 3
+        example: "$label"
+  RecordBatch:
+    type: array
+    minItems: 1
+    items:
+      $ref: "#/definitions/RecordRequest"

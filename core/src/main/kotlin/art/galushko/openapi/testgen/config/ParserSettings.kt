@@ -1,7 +1,6 @@
 package art.galushko.openapi.testgen.config
 
 import art.galushko.openapi.testgen.example.config.ConfigExtractors
-import org.slf4j.LoggerFactory
 
 /**
  * Settings for configuring the SnakeYAML parser used by swagger-parser.
@@ -41,7 +40,6 @@ public data class ParserSettings(
     }
 
     public companion object {
-        private val log = LoggerFactory.getLogger(ParserSettings::class.java)
 
         private val yamlCodePointLimitName = ParserSettings::yamlCodePointLimit.name
         private val yamlMaxAliasesForCollectionsName = ParserSettings::yamlMaxAliasesForCollections.name
@@ -78,12 +76,9 @@ public data class ParserSettings(
                 ) ?: default.yamlNestingDepthLimit,
             )
 
-            // Warn about unused keys
-            if (mutableMap.isNotEmpty()) {
-                log.warn(
-                    "Unused configuration entries in parserSettings:\n {}",
-                    mutableMap.entries.sortedBy { it.key }.joinToString("\n ")
-                )
+            require(mutableMap.isEmpty()) {
+                "Unknown parserSettings keys: ${mutableMap.keys.sorted()}. Known keys: " +
+                    listOf(yamlCodePointLimitName, yamlMaxAliasesForCollectionsName, yamlAllowRecursiveKeysName, yamlNestingDepthLimitName).sorted()
             }
 
             return result

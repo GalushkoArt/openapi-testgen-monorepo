@@ -218,11 +218,10 @@ class PatternValueGeneratorTest {
         }
 
         @Test
-        @DisplayName("should return null for unsupported pattern features like word boundary")
+        @DisplayName("should return null for unsupported pattern features like backreference")
         @Description("Verifies that null is returned for patterns with unsupported features")
         fun shouldReturnNullForUnsupportedPatternFeatures() {
-            // Word boundary \b is not supported by regexp-gen
-            val unsupportedPattern = "^\\bword\\b$"
+            val unsupportedPattern = "^([a-z])\\1$"
 
             val result = step("Generate valid value for unsupported pattern") {
                 generator.generateValidValue(unsupportedPattern, null, null, 0)
@@ -231,6 +230,19 @@ class PatternValueGeneratorTest {
             assertThat(result)
                 .`as`("Should return null for patterns with unsupported features")
                 .isNull()
+        }
+
+        @Test
+        @DisplayName("should support word boundary assertions")
+        @Description("Verifies that word boundary assertions like \\b generate matching strings")
+        fun shouldSupportWordBoundaryAssertions() {
+            val pattern = "^\\bword\\b$"
+
+            val result = step("Generate valid value for word boundary pattern") {
+                generator.generateValidValue(pattern, null, null, 0)
+            }
+
+            assertThat(result).isEqualTo("word")
         }
     }
 
@@ -740,9 +752,8 @@ class PatternValueGeneratorTest {
             val result = generator.generateValidValue(pattern, null, null, 0)
 
             assertThat(result)
-                .`as`("Deterministic generation for UUID pattern with seed 0")
-                .isNotNull()
-                .isEqualTo("34e2b36f-998a-fcfc-2a93-e0a699517595")
+                .`as`("Deterministic shortlex generation for UUID pattern at index 0")
+                .isEqualTo("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
         }
 
         @Test
@@ -754,9 +765,8 @@ class PatternValueGeneratorTest {
             val result = generator.generateValidValue(pattern, null, null, 0)
 
             assertThat(result)
-                .`as`("Deterministic generation for date pattern with seed 0")
-                .isNotNull()
-                .isEqualTo("7531-77-44")
+                .`as`("Deterministic shortlex generation for date pattern at index 0")
+                .isEqualTo("0000-00-00")
         }
 
         @Test
@@ -768,9 +778,8 @@ class PatternValueGeneratorTest {
             val result = generator.generateValidValue(pattern, null, null, 0)
 
             assertThat(result)
-                .`as`("Deterministic generation for ^[A-Z]{3}$ with seed 0")
-                .isNotNull()
-                .isEqualTo("SXV")
+                .`as`("Deterministic shortlex generation for ^[A-Z]{3}$ at index 0")
+                .isEqualTo("AAA")
         }
 
         @Test
@@ -782,14 +791,13 @@ class PatternValueGeneratorTest {
             val result = generator.generateValidValue(pattern, null, null, 0)
 
             assertThat(result)
-                .`as`("Deterministic generation for ^[a-z]{5}$ with seed 0")
-                .isNotNull()
-                .isEqualTo("sxvnj")
+                .`as`("Deterministic shortlex generation for ^[a-z]{5}$ at index 0")
+                .isEqualTo("aaaaa")
         }
 
         @Test
         @DisplayName("should generate different values for different variation indices")
-        @Description("Verifies that different seeds produce different deterministic values")
+        @Description("Verifies that different variation indices produce distinct deterministic values")
         fun shouldGenerateDifferentValuesForDifferentSeeds() {
             val pattern = "^[A-Z]{3}$"
 
@@ -797,9 +805,9 @@ class PatternValueGeneratorTest {
             val value1 = generator.generateValidValue(pattern, null, null, 1)
             val value2 = generator.generateValidValue(pattern, null, null, 2)
 
-            assertThat(value0).isEqualTo("SXV")
-            assertThat(value1).isNotEqualTo(value0)
-            assertThat(value2).isNotEqualTo(value0)
+            assertThat(value0).isEqualTo("AAA")
+            assertThat(value1).isEqualTo("AAB")
+            assertThat(value2).isEqualTo("AAC")
         }
 
         @Test
@@ -811,10 +819,8 @@ class PatternValueGeneratorTest {
             val result = generator.generateValidValue(pattern, null, null, 0)
 
             assertThat(result)
-                .`as`("Deterministic generation for alphanumeric pattern with seed 0")
-                .isNotNull()
-            assertThat(result!!.length).isEqualTo(10)
-            assertThat(Regex(pattern).matches(result)).isTrue()
+                .`as`("Deterministic shortlex generation for alphanumeric pattern at index 0")
+                .isEqualTo("aaaaaaaaaa")
         }
 
         @Test
@@ -826,11 +832,31 @@ class PatternValueGeneratorTest {
             val result = generator.generateValidValue(pattern, null, null, 0)
 
             assertThat(result)
-                .`as`("Deterministic generation for email-like pattern with seed 0")
-                .isNotNull()
-            assertThat(Regex(pattern).matches(result!!))
-                .`as`("Generated value should match email-like pattern")
-                .isTrue()
+                .`as`("Deterministic shortlex generation for email-like pattern at index 0")
+                .isEqualTo("a@a.a")
+        }
+
+        @Test
+        @DisplayName("should serve cached valid and invalid values deterministically and stay bounded")
+        @Description("Verifies bounded weighted LRU cache consistency and entry-count eviction")
+        fun shouldCacheDeterministicallyAndStayBounded() {
+            val cachedGen = PatternValueGenerator()
+            val invalid1 = cachedGen.generateInvalidValue("^[A-Z]{3}$", null, null)
+            val invalid2 = cachedGen.generateInvalidValue("^[A-Z]{3}$", null, null)
+            assertThat(invalid1).isEqualTo("aaa")
+            assertThat(invalid2).isEqualTo("aaa")
+
+            // Exercise eviction above maxEntries (128) cleanly
+            val sampleFirst = cachedGen.generateValidValue("^a0$", null, null, 0)
+            for (i in 1..200) {
+                assertThat(cachedGen.generateValidValue("^a$i$", null, null, 0)).isEqualTo("a$i")
+            }
+            assertThat(cachedGen.cache.entryCount()).isLessThanOrEqualTo(BoundedGeneratorCache.DEFAULT_MAX_ENTRIES)
+            assertThat(cachedGen.cache.currentTotalBytes()).isLessThanOrEqualTo(BoundedGeneratorCache.DEFAULT_MAX_TOTAL_BYTES)
+            assertThat(cachedGen.generateValidValue("^a0$", null, null, 0)).isEqualTo(sampleFirst)
+
+            // Large generated value stays functional and deterministic
+            assertThat(cachedGen.generateValidValue("^x{4100}$", 4_100, 4_100, 0)).isEqualTo("x".repeat(4_100))
         }
     }
 }

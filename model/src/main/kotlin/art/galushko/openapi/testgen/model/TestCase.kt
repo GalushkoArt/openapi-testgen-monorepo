@@ -15,13 +15,16 @@ package art.galushko.openapi.testgen.model
  * @property securityValues Security material derived from OpenAPI security requirements.
  * @property body Request body as any present object, or null if absent.
  * @property requestBodyMediaType Request body media type selected from OpenAPI content, if applicable.
- * @property expectedBody Expected response body example, when available from the OpenAPI spec.
+ * @property expectedBody Expected response body, when available from the OpenAPI spec (explicit example or
+ *   schema-derived). Whether generators assert it is governed by [expectedBodyKind].
  * @property responseBodyMediaType Negotiated response media type from OpenAPI content, if declared.
  *   May be non-null while expectedBody is null when the response declares content but no example
  *   body could be extracted or generated.
  * @property needToComplete Whether this generated case requires manual completion.
  * @property expectedStatusCode Expected HTTP status code; 0 means unspecified.
  * @property rule Fully qualified rule class name that generated this case, if any.
+ * @property expectedBodyKind Whether [expectedBody] is an informational example (default) or must be asserted.
+ *   Test suite files name it only when it is [ExpectedBodyKind.ASSERTION].
  */
 public data class TestCase(
     val name: String,
@@ -31,7 +34,7 @@ public data class TestCase(
     val pathParams: Map<String, Any> = emptyMap(),
     val headers: List<KeyValuePair<String, Any>> = emptyList(),
     val cookie: List<KeyValuePair<String, Any>> = emptyList(),
-    val securityValues: SecurityValues = SecurityValues(),
+    val securityValues: SecurityValues = EMPTY_SECURITY_VALUES,
     val body: Any? = null,
     val requestBodyMediaType: String? = null,
     val expectedBody: Any? = null,
@@ -39,6 +42,7 @@ public data class TestCase(
     val needToComplete: Boolean = false,
     val expectedStatusCode: Int = 0,
     val rule: String? = null,
+    val expectedBodyKind: ExpectedBodyKind = ExpectedBodyKind.EXAMPLE,
 )
 
 /**
@@ -62,3 +66,5 @@ public data class SecurityValues(
     val cookie: List<KeyValuePair<String, Any>> = emptyList(),
     val other: Map<String, Any> = emptyMap(),
 )
+
+private val EMPTY_SECURITY_VALUES: SecurityValues = SecurityValues()

@@ -68,7 +68,13 @@ internal fun buildRequestBodyContext(context: TestGenerationContext, requestBody
 internal inline fun runProviderSafely(
     provider: Any,
     errorContext: ErrorContext,
-    block: () -> List<TestCase>
+    block: () -> List<TestCase>,
+): Outcome<List<TestCase>> = runProviderSafely(provider, { errorContext }, block)
+
+internal inline fun runProviderSafely(
+    provider: Any,
+    errorContext: () -> ErrorContext,
+    block: () -> List<TestCase>,
 ): Outcome<List<TestCase>> {
     return try {
         Outcome.Success(block())
@@ -79,7 +85,7 @@ internal inline fun runProviderSafely(
                 GenerationError(
                     providerClass = provider::class.java.name,
                     message = e.message ?: "Budget exceeded",
-                    context = errorContext,
+                    context = errorContext(),
                     exceptionText = null, // Don't include stack trace for expected errors
                 )
             )
@@ -90,7 +96,7 @@ internal inline fun runProviderSafely(
                 GenerationError(
                     providerClass = provider::class.java.name,
                     message = e.message ?: "Unexpected error",
-                    context = errorContext,
+                    context = errorContext(),
                     exceptionText = ExceptionUtils.getStackTrace(e),
                 )
             )

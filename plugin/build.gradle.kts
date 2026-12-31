@@ -1,5 +1,6 @@
 import com.vanniktech.maven.publish.GradlePlugin
 import com.vanniktech.maven.publish.JavadocJar
+import org.gradle.plugin.compatibility.compatibility
 import org.gradle.plugins.signing.Sign
 
 plugins {
@@ -74,7 +75,7 @@ tasks.register<Test>("compatibilityTest") {
     systemProperty("compat.plugin.version", version.toString())
     systemProperty(
         "compat.gradle.versions",
-        providers.gradleProperty("compatGradleVersions").getOrElse("8.5,8.14.5,9.6.1"),
+        providers.gradleProperty("compatGradleVersions").getOrElse("8.5,8.14.9,9.6.1,9.9.4"),
     )
     outputs.upToDateWhen { false }
     mustRunAfter(tasks.named("test"), functionalTestTask)
@@ -97,6 +98,11 @@ gradlePlugin {
             description = "Generate API test cases from OpenAPI specifications."
             implementationClass = "art.galushko.openapi.testgen.plugin.OpenApiTestGeneratorPlugin"
             tags.set(listOf("openapi", "testing", "generator", "api"))
+            compatibility {
+                features {
+                    configurationCache.set(true)
+                }
+            }
         }
     }
 }

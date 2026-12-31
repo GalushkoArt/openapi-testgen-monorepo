@@ -1,52 +1,41 @@
 # Contributing to OpenAPI Test Generator
 
-Thanks for your interest in contributing! This page covers the essentials; the full guides live
-on the documentation site:
+Full contributor guides live on the documentation site:
 
 - [Development setup](https://docs.galushko.art/openapi-test-generator/contributing/development-setup/)
 - [Documentation guide](https://docs.galushko.art/openapi-test-generator/contributing/documentation-guide/)
-- [Publishing & releases](https://docs.galushko.art/openapi-test-generator/contributing/publishing/)
+- [Publishing artifacts](https://docs.galushko.art/openapi-test-generator/contributing/publishing/)
 
 ## Prerequisites
 
-- Java 21 (the build uses a Java 21 toolchain)
-- No local Kotlin/Gradle installation needed — use the wrapper (`./gradlew`)
+- Java 21 (the Gradle wrapper manages Gradle and Kotlin)
 
-## Building and testing
+## Build and test
 
 ```bash
-# Run all checks: lint (detekt), tests, binary-compatibility, dependency health, coverage
-# across every module plus the samples
+# Run lint (Detekt), unit and integration tests, binary compatibility, coverage, and samples
 ./gradlew check
 
-# Work on a single module
+# Run one module or test class
 ./gradlew :core:test
 ./gradlew :core:test --tests "ValidCaseBuilderTest"
 ```
 
-The repo is a Gradle composite build; each module under the root (`model`, `core`, `plugin`,
-`cli`, …) is an included build. `./gradlew check` at the root aggregates all of them.
-
-## Before opening a pull request
+## Pull request checklist
 
 1. `./gradlew check` passes locally.
-2. Public API changes are intentional: run `./gradlew :<module>:apiDump` and commit the
-   updated `<module>/api/*.api` file.
-3. Add an entry under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md)
-   (Keep a Changelog format; mark breaking changes with **BREAKING**).
-4. New behavior comes with tests. Follow the existing style: JUnit 5 + AssertJ, exact
-   assertions, deterministic and isolated (no network I/O).
-5. Docs affected? Update the relevant page under `docs/` (built with MkDocs; `./gradlew docsBuild`
-   must pass in strict mode).
+2. Intentional public API changes include updated `<module>/api/*.api` files (`./gradlew :<module>:apiDump`).
+3. User-visible changes have an entry in [CHANGELOG.md](CHANGELOG.md) (mark breaking changes explicitly).
+4. New behavior has deterministic, isolated JUnit 6 and AssertJ tests with exact assertions and no network I/O.
+5. Affected documentation under `docs/` is updated and passes `./gradlew docsBuild`.
 
 ## Code style
 
-- Kotlin style is enforced by detekt (`build-logic/config/detekt.yml`, zero-issue policy).
-- Avoid `!!`; validate inputs early with `require`/`check`; never swallow exceptions.
-- Keep output deterministic: sort collections by stable keys.
-- No reflection for discovery — rules/generators are wired explicitly (GraalVM-friendly).
+- Detekt enforces Kotlin style (`build-logic/config/detekt.yml`, zero-issue policy).
+- Avoid `!!`, validate inputs with `require` or `check`, and never swallow exceptions.
+- Keep output deterministic by sorting collections on stable keys.
+- Wire rules, providers, and modules explicitly without reflection for discovery.
 
-## Reporting bugs and requesting features
+## Issues and security
 
-Use the [issue templates](https://github.com/GalushkoArt/openapi-testgen-monorepo/issues/new/choose).
-For security issues, see [SECURITY.md](SECURITY.md) — please do not open public issues.
+Open bugs and feature requests through the [issue templates](https://github.com/GalushkoArt/openapi-testgen-monorepo/issues/new/choose). Report security vulnerabilities privately per [SECURITY.md](SECURITY.md).

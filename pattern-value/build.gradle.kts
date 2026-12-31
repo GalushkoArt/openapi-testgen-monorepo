@@ -12,7 +12,7 @@ dependencies {
     api(libs.testgen.example.value)
     api(libs.swagger.models)
 
-    implementation(libs.regexp.gen)
+    implementation(libs.deregex)
     implementation(libs.slf4j.api)
 
     // Logging implementation for test (SLF4J backend)

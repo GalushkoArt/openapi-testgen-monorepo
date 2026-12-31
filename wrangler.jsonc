@@ -1,0 +1,19 @@
+{
+  // A dedicated Worker for this path only; other paths on docs.galushko.art remain untouched.
+  "name": "openapi-test-generator-docs",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Route pattern without custom_domain, which would otherwise replace the origin for the whole host.
+  "routes": [
+    {
+      "pattern": "docs.galushko.art/openapi-test-generator*",
+      "zone_name": "galushko.art"
+    }
+  ],
+  "assets": {
+    "directory": "build/docs-public",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

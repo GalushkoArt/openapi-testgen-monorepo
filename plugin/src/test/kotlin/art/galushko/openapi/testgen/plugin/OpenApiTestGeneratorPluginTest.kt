@@ -366,6 +366,7 @@ class OpenApiTestGeneratorPluginTest {
                     "errorMode",
                     "includeValidCase",
                     "maxErrors",
+                    "responseAssertion",
                     "exampleValues",
                     "patternGeneration",
                 )

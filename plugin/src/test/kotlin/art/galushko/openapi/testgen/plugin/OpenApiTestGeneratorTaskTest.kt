@@ -22,6 +22,7 @@ class OpenApiTestGeneratorTaskTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     @DisplayName("Task should have default values for all properties except testGenerationSettings")
     fun testDefaultValues() {
         assertThat(task.configFile.orNull).isNull()
@@ -93,6 +94,7 @@ class OpenApiTestGeneratorTaskTest {
         }
 
         @Test
+        @Suppress("DEPRECATION")
         @DisplayName("should set logLevel")
         fun shouldSetLogLevel() {
             task.logLevel.set("DEBUG")

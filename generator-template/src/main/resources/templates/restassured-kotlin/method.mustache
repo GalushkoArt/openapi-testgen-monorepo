@@ -1,18 +1,21 @@
     @Test
-    @DisplayName("{{testCaseName}}")
+{{#disabledReason}}
+    @Disabled("{{{.}}}")
+{{/disabledReason}}
+    @DisplayName("{{{escapedTestCaseName}}}")
     fun {{methodName}}() {
         val requestSpec = RestAssured.given()
 {{#notes}}
         // {{{.}}}
 {{/notes}}
 {{#headers}}
-        requestSpec.header("{{key}}", "{{{escapedValue}}}")
+        requestSpec.header("{{{escapedKey}}}", "{{{escapedValue}}}")
 {{/headers}}
 {{#requestBodyMediaType}}
-        requestSpec.header("Content-Type", "{{.}}")
+        requestSpec.header("Content-Type", "{{{escapedRequestBodyMediaType}}}")
 {{/requestBodyMediaType}}
 {{#responseBodyMediaType}}
-        requestSpec.header("Accept", "{{.}}")
+        requestSpec.header("Accept", "{{{escapedResponseBodyMediaType}}}")
 {{/responseBodyMediaType}}
 {{#requestBody}}
 {{#requestBodyTodoComment}}
@@ -22,13 +25,21 @@
         requestSpec.body(requestBody)
 {{/requestBody}}
 {{#pathParams}}
-        requestSpec.pathParam("{{key}}", "{{{escapedValue}}}")
+        requestSpec.pathParam("{{{escapedKey}}}", "{{{escapedValue}}}")
 {{/pathParams}}
 {{#queryParams}}
-        requestSpec.queryParam("{{key}}", "{{{escapedValue}}}")
+        requestSpec.queryParam("{{{escapedKey}}}", "{{{escapedValue}}}")
 {{/queryParams}}
+{{#cookies}}
+        requestSpec.cookie("{{{escapedKey}}}", "{{{escapedValue}}}")
+{{/cookies}}
 
-        val response = requestSpec.{{httpMethod}}("{{path}}")
+{{#useRequestMethod}}
+        val response = requestSpec.request("{{{escapedHttpMethodUpper}}}", "{{{escapedPath}}}")
+{{/useRequestMethod}}
+{{^useRequestMethod}}
+        val response = requestSpec.{{httpMethod}}("{{{escapedPath}}}")
+{{/useRequestMethod}}
         response.then().statusCode({{expectedStatusCode}})
 {{#expectedResponseBody}}
         val responseBody = response.body.asString()

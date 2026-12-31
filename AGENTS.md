@@ -18,7 +18,7 @@ Gradle composite build (`settings.gradle.kts` uses `includeBuild` per module):
 - `model/`: shared data models (`TestCase`, `TestSuite`, `Outcome`, `GenerationReport`)
 - `example-value/`: schema-derived example value generation; owns the `SchemaValueProvider` SPI
 - `core/`: test generation engine (providers, rules, generators, budgets)
-- `pattern-value/`: regex-based value generation (no `core` dependency)
+- `pattern-value/`: regex-based value generation on top of the external [deregex](https://github.com/GalushkoArt/deregex) library (no `core` dependency)
 - `pattern-support/`: pattern integration with `core` (module + rule + settings extractor)
 - `generator-template/`: Mustache `template` generator (RestAssured template sets)
 - `distribution-bundle/`: shared default wiring for CLI and Gradle plugin (`TestGenerationRunner`)
@@ -66,7 +66,7 @@ Dependency direction flows inward: `plugin`/`cli` → `distribution-bundle` → 
 
 ## Testing Guidelines
 
-- Frameworks: JUnit 5, AssertJ, Allure; tests mirror the source structure
+- Frameworks: JUnit 6, AssertJ, Allure; tests mirror the source structure
 - Deterministic, isolated, no network I/O; fixtures live in `*/src/test/resources`
 - Use `@DisplayName`; extend `ValidationRuleTest` for rule tests and `TestProviderTest` for
   provider tests where applicable; parameterized tests use `@MethodSource`

@@ -244,16 +244,19 @@ class ParserSettingsTest {
         }
 
         @Test
-        @DisplayName("should ignore unknown keys")
-        fun shouldIgnoreUnknownKeys() {
+        @DisplayName("should reject unknown keys")
+        fun shouldRejectUnknownKeys() {
             val map = mapOf(
                 "unknownKey" to "someValue",
                 "yamlCodePointLimit" to 5_000_000,
             )
 
-            val settings = ParserSettings.fromMap(map)
-
-            assertThat(settings.yamlCodePointLimit).isEqualTo(5_000_000)
+            assertThatThrownBy { ParserSettings.fromMap(map) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage(
+                    "Unknown parserSettings keys: [unknownKey]. Known keys: " +
+                        "[yamlAllowRecursiveKeys, yamlCodePointLimit, yamlMaxAliasesForCollections, yamlNestingDepthLimit]"
+                )
         }
     }
 

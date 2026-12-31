@@ -1,6 +1,13 @@
 pluginManagement {
     repositories {
-        mavenLocal()
+        mavenLocal {
+            content {
+                includeGroup("art.galushko.openapi.testgen")
+                includeGroup("art.galushko.openapi-test-generator")
+                // Lets a deregex version be used before it is on Maven Central
+                includeGroup("art.galushko.deregex")
+            }
+        }
         gradlePluginPortal()
         mavenCentral()
     }
@@ -8,7 +15,13 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
-        mavenLocal()
+        mavenLocal {
+            content {
+                includeGroup("art.galushko.openapi.testgen")
+                // Lets a deregex version be used before it is on Maven Central
+                includeGroup("art.galushko.deregex")
+            }
+        }
         gradlePluginPortal()
         mavenCentral()
     }

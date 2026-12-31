@@ -9,13 +9,22 @@ import io.qameta.allure.Description
 import io.swagger.v3.oas.models.OpenAPI
 import io.swagger.v3.oas.models.Operation
 import io.swagger.v3.oas.models.media.ArraySchema
+import io.swagger.v3.oas.models.media.IntegerSchema
+import io.swagger.v3.oas.models.media.ObjectSchema
 import io.swagger.v3.oas.models.media.Schema
 import io.swagger.v3.oas.models.media.StringSchema
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorFactory
+import art.galushko.openapi.testgen.example.config.ExampleValueSettings
+import art.galushko.openapi.testgen.example.openapi.SchemaMerger
+import art.galushko.openapi.testgen.example.openapi.SchemaMergerOptions
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
+import java.math.BigDecimal
 import java.util.stream.Stream
 
 class AboveMaxItemsArraySchemaValidationRuleTest : ValidationRuleTest() {
@@ -33,6 +42,11 @@ class AboveMaxItemsArraySchemaValidationRuleTest : ValidationRuleTest() {
             sequenceOf(listOf("item"))
         ),
         Arguments.of(
+            "uniqueItems array steps over a generated value that repeats the item example",
+            ArraySchema().items(IntegerSchema().example(2)).maxItems(2).uniqueItems(true),
+            sequenceOf(listOf<Any>(2, BigDecimal(3), BigDecimal(4)))
+        ),
+        Arguments.of(
             "Array schema without maxItems",
             ArraySchema().items(StringSchema().example("item")),
             emptySequence<Any>()
@@ -48,6 +62,32 @@ class AboveMaxItemsArraySchemaValidationRuleTest : ValidationRuleTest() {
     fun aboveMaxItemsArrayApplyTest(scenario: String, schema: Schema<*>, expected: Sequence<Any>) {
         val result = step("Call apply") { rule.apply(schema, createTestContext(createBasicTestCase(), Operation(), OpenAPI())) }
         assertThat(result.toList()).`is`(ruleAppliedTo(rule, expected))
+    }
+
+    @Test
+    @DisplayName("Above Max Items Array: skips the case when maxItems + 1 exceeds exampleValues.maxArrayItems")
+    fun skipsUnrepresentableBoundary() {
+        val generator = SchemaExampleValueGeneratorFactory().create(ExampleValueSettings(maxArrayItems = 2))
+        val context = createTestContext(createBasicTestCase(), Operation(), OpenAPI(), schemaExampleValueGenerator = generator)
+
+        assertThat(rule.apply(ArraySchema().items(StringSchema()).maxItems(2), context).toList()).isEmpty()
+        assertThat(rule.apply(ArraySchema().items(StringSchema()).maxItems(1), context).toList())
+            .`is`(ruleAppliedTo(rule, sequenceOf(listOf("a", "a"))))
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    @DisplayName("Above Max Items Array: the array does not use up a level of the depth limits of its items")
+    fun itemsGetTheWholeDepthLimit(uniqueItems: Boolean) {
+        val merger = SchemaMerger(SchemaMergerOptions(maxMergedSchemaDepth = 1))
+        val generator = SchemaExampleValueGeneratorFactory(merger).create(ExampleValueSettings(maxExampleDepth = 1))
+        val context = createTestContext(createBasicTestCase(), Operation(), OpenAPI(), schemaExampleValueGenerator = generator, schemaMerger = merger)
+        val item = Schema<Any>().addAllOfItem(ObjectSchema().addProperty("id", StringSchema()).required(listOf("id")))
+
+        val result = rule.apply(ArraySchema().items(item).maxItems(1).uniqueItems(uniqueItems), context).toList()
+
+        val secondId = if (uniqueItems) "b" else "a"
+        assertThat(result).`is`(ruleAppliedTo(rule, sequenceOf(listOf(mapOf("id" to "a"), mapOf("id" to secondId)))))
     }
 }
 

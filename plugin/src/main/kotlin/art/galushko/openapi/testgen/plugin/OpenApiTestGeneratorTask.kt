@@ -1,6 +1,7 @@
 package art.galushko.openapi.testgen.plugin
 
 import art.galushko.openapi.testgen.config.GeneratorConfig
+import art.galushko.openapi.testgen.config.GeneratorConfigLoader
 import art.galushko.openapi.testgen.config.TestGeneratorOverrides
 import art.galushko.openapi.testgen.distribution.TestGenerationExecution
 import art.galushko.openapi.testgen.distribution.TestGenerationResult
@@ -14,6 +15,7 @@ import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
@@ -45,21 +47,9 @@ public abstract class OpenApiTestGeneratorTask @Inject constructor(
 
     init {
         val projectDirectory = layout.projectDirectory
-        val loadedConfig = configFile.map { file ->
-            TestGenerationExecution.loadConfig(file.asFile.toPath())
-        }
-        outputDir.convention(
-            loadedConfig.map { config ->
-                val configuredOutput = requireNotNull(config?.outputDir) {
-                    "outputDir must be configured via overrides or config file"
-                }
-                projectDirectory.dir(configuredOutput)
-            },
-        )
+        outputDir.convention(defaultOutputDirFromConfig())
         val effectiveSpecFile = specFile.orElse(
-            loadedConfig.map { config ->
-                config?.specFile.orEmpty()
-            },
+            mapConfig { config -> config.specFile.orEmpty() },
         ).orElse("")
 
         trackedSpecFiles.from(
@@ -68,6 +58,19 @@ public abstract class OpenApiTestGeneratorTask @Inject constructor(
             },
         )
     }
+
+    internal fun defaultOutputDirFromConfig(): Provider<Directory> {
+        val projectDirectory = layout.projectDirectory
+        return mapConfig { config ->
+            val configuredOutput = requireNotNull(config.outputDir) {
+                "outputDir must be configured via overrides or config file"
+            }
+            projectDirectory.dir(configuredOutput)
+        }
+    }
+
+    private fun <T : Any> mapConfig(transform: (GeneratorConfig) -> T): Provider<T> =
+        configFile.map { file -> transform(GeneratorConfigLoader.load(file.asFile.toPath())) }
 
     /** YAML config file with generator options. */
     @get:Optional
@@ -131,10 +134,11 @@ public abstract class OpenApiTestGeneratorTask @Inject constructor(
     /**
      * Log level for generator logs.
      *
-     * Deprecated: inside the Gradle daemon SLF4J is bound to Gradle's own logging backend, so
-     * this property has no effect; use Gradle's `--info`/`--debug` instead. The value is still
-     * validated and an invalid level fails the task.
+     * Inside the Gradle daemon SLF4J is bound to Gradle's own logging backend, so this property
+     * has no effect; use Gradle's `--info`/`--debug` instead. The value is still validated and
+     * an invalid level fails the task.
      */
+    @Deprecated("Has no effect inside Gradle; use Gradle's --info/--debug instead.")
     @get:Input
     @get:Optional
     public abstract val logLevel: Property<String>
@@ -146,13 +150,6 @@ public abstract class OpenApiTestGeneratorTask @Inject constructor(
     public fun generate() {
         val config = TestGenerationExecution.loadConfig(configFile.orNull?.asFile?.toPath())
         val overrides = buildOverrides(config)
-
-        if (logLevel.isPresent) {
-            logger.warn(
-                "openApiTestGenerator.logLevel has no effect inside Gradle; " +
-                    "use --info/--debug or configure Gradle logging instead."
-            )
-        }
 
         val runner = TestGenerationRunner.withDefaults(
             reporter = GradleReporter(logger),
@@ -172,16 +169,24 @@ public abstract class OpenApiTestGeneratorTask @Inject constructor(
         val outputPath = outputDir.orNull?.asFile?.toPath()
             ?: config?.outputDir?.let { layout.projectDirectory.file(it).asFile.toPath() }
         return TestGeneratorOverrides(
-            logLevel = logLevel.orNull,
             specFile = (specFile.orNull ?: config?.specFile)?.let { resolveSpecFile(it) },
             outputDir = outputPath,
             // The extension's convention is "" (needed for source-set auto-wiring); treat it as
             // unset so a generator declared in the YAML config file is not shadowed.
             generatorId = generator.orNull?.takeIf { it.isNotBlank() },
-            generatorOptions = generatorOptions.getOrElse(emptyMap()),
-            testGenerationSettings = testGenerationSettings.buildTestGenerationSettingsMap(),
+            generatorOptions = generatorOptions.getOrElse(emptyMap()).mapValues { (_, value) -> withPlainStrings(value) },
+            testGenerationSettings = testGenerationSettings.buildTestGenerationSettingsMap().mapValues { (_, value) -> withPlainStrings(value) },
             alwaysWriteTests = alwaysWriteTests.orNull,
             parserSettings = parserSettings.buildParserSettingsMap(),
+            logLevel = configuredLogLevel(),
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configuredLogLevel(): String? = logLevel.orNull?.also {
+        logger.warn(
+            "openApiTestGenerator.logLevel has no effect inside Gradle; " +
+                "use --info/--debug or configure Gradle logging instead."
         )
     }
 
@@ -194,6 +199,14 @@ public abstract class OpenApiTestGeneratorTask @Inject constructor(
         logger.lifecycle("Parsing OpenAPI/Swagger spec: {}", effectiveInputSpec)
         return effectiveInputSpec
     }
+}
+
+/** Groovy build scripts pass interpolated strings as `GString`, which generators and settings would not recognize as a [String]. */
+private fun withPlainStrings(value: Any?): Any? = when (value) {
+    is CharSequence -> value.toString()
+    is Map<*, *> -> value.entries.associate { (key, nested) -> withPlainStrings(key) to withPlainStrings(nested) }
+    is Collection<*> -> value.map(::withPlainStrings)
+    else -> value
 }
 
 private fun resolveLocalSpecFile(raw: String, projectDirectory: Directory): File? {

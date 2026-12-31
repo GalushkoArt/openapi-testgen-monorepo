@@ -339,4 +339,99 @@ class ResponseExampleExtractorTest {
         assertThat(extracted.body).isNull()
         assertThat(extracted.mediaType).isEqualTo("application/json")
     }
+
+    @Test
+    @DisplayName("should normalize temporal, Date, and JsonNode values across media example, named example, ref, and generator fallback")
+    fun shouldNormalizeAllResponseExamplePaths() {
+        val utcMidnight = java.util.Date.from(java.time.Instant.parse("2023-12-25T00:00:00Z"))
+        val ts = java.time.OffsetDateTime.parse("2023-12-25T10:15:00Z")
+        val refOpenApi = OpenAPI().components(
+            io.swagger.v3.oas.models.Components()
+                .addExamples("RefEx", Example().value(mapOf("createdAt" to ts, "nullable" to null)))
+                .addSchemas("DateRef", io.swagger.v3.oas.models.media.DateSchema())
+        )
+        val operation = Operation().responses(
+            ApiResponses()
+                .addApiResponse(
+                    "200",
+                    ApiResponse().content(
+                        Content().addMediaType(
+                            "application/json",
+                            MediaType()
+                                .schema(Schema<Any>().apply { `$ref` = "#/components/schemas/DateRef" })
+                                .example(utcMidnight),
+                        )
+                    ),
+                )
+                .addApiResponse(
+                    "201",
+                    ApiResponse().content(
+                        Content().addMediaType(
+                            "application/json",
+                            MediaType().examples(
+                                mapOf("refSample" to Example().apply { `$ref` = "#/components/examples/RefEx" })
+                            ),
+                        )
+                    ),
+                )
+        )
+
+        assertThat(extractor.extractExpectedResponseExample(operation, refOpenApi, 200)).isEqualTo("2023-12-25")
+        assertThat(extractor.extractExpectedResponseExample(operation, refOpenApi, 201, "refSample"))
+            .isEqualTo(linkedMapOf<String, Any?>("createdAt" to "2023-12-25T10:15:00Z", "nullable" to null))
+
+        val customExtractor = ResponseExampleExtractor { _, _ -> mapOf("at" to ts) }
+        val fallbackOp = Operation().responses(
+            ApiResponses().addApiResponse(
+                "200",
+                ApiResponse().content(Content().addMediaType("application/json", MediaType().schema(ObjectSchema()))),
+            )
+        )
+        assertThat(customExtractor.extractExpectedResponseExample(fallbackOp, openApi, 200))
+            .isEqualTo(mapOf("at" to "2023-12-25T10:15:00Z"))
+    }
+
+    @Test
+    @DisplayName("should safely handle null values and null keys in mediaType.examples map")
+    fun shouldHandleNullEntriesInMediaTypeExamples() {
+        val singleNullMap = linkedMapOf<String, Example?>("only" to null)
+
+        @Suppress("UNCHECKED_CAST")
+        val singleNullOp = Operation().responses(
+            ApiResponses().addApiResponse(
+                "200",
+                ApiResponse().content(
+                    Content().addMediaType(
+                        "application/json",
+                        MediaType().apply { examples = singleNullMap as Map<String, Example> }
+                    )
+                )
+            )
+        )
+        val singleExtracted = extractor.extractExpectedResponseExampleWithMediaType(singleNullOp, openApi, 200)
+        assertThat(singleExtracted.body).isNull()
+        assertThat(singleExtracted.mediaType).isEqualTo("application/json")
+
+        val multiNullMap = linkedMapOf<String?, Example?>(
+            null to null,
+            "alpha" to null,
+            "beta" to Example().value(mapOf("ok" to true)),
+        )
+
+        @Suppress("UNCHECKED_CAST")
+        val multiNullOp = Operation().responses(
+            ApiResponses().addApiResponse(
+                "200",
+                ApiResponse().content(
+                    Content().addMediaType(
+                        "application/json",
+                        MediaType().apply { examples = multiNullMap as Map<String, Example> }
+                    )
+                )
+            )
+        )
+        val multiExtracted = extractor.extractExpectedResponseExampleWithMediaType(multiNullOp, openApi, 200)
+        assertThat(multiExtracted.body).isEqualTo(mapOf("ok" to true))
+        assertThat(multiExtracted.mediaType).isEqualTo("application/json")
+    }
 }

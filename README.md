@@ -14,91 +14,90 @@
 [![Gradle Plugin Portal](https://img.shields.io/gradle-plugin-portal/v/art.galushko.openapi-test-generator)](https://plugins.gradle.org/plugin/art.galushko.openapi-test-generator)
 [![npm](https://img.shields.io/npm/v/@openapi-testgen/cli)](https://www.npmjs.com/package/@openapi-testgen/cli)
 
-Automatically generate test cases from your OpenAPI or Swagger specifications to validate **API contract compliance**. The generator creates negative test cases that verify your controllers properly enforce parameter validation, request body constraints, and authentication as defined in your API spec — plus an optional baseline positive (2xx) case per operation (`includeValidCase`). These tests validate infrastructure-level behavior (input validation, schema enforcement, security) - not business logic.
+Generate deterministic negative (`4xx`) and optional baseline positive (`2xx`) API tests from OpenAPI 3.0, OpenAPI 3.1, and Swagger 2.0 specs. Tests verify API contract enforcement (parameter validation, request-body constraints, and security rules), not business logic.
 
 **[Documentation](https://docs.galushko.art/openapi-test-generator/)** |
-**[Getting Started](https://docs.galushko.art/openapi-test-generator/getting-started/)** |
-**[API Reference](https://docs.galushko.art/openapi-test-generator/api/)**
+**[Quick start](https://docs.galushko.art/openapi-test-generator/getting-started/)** |
+**[API reference](https://docs.galushko.art/openapi-test-generator/api/)**
 
-## What It Does
+## What it generates
 
-- **Parameter validation tests**: Missing required params, invalid types, out-of-range values, enum violations
-- **Request body tests**: Schema validation, nested object constraints, array limits
-- **Authentication tests**: Missing credentials, invalid tokens, wrong security schemes
-- **Positive baseline tests**: Optional valid (2xx) request per operation via `includeValidCase`
-- **Deterministic output**: Same spec always produces the same tests (reproducible builds)
+- Parameter validation cases for missing required values, wrong types, bounds, formats, enums, and regex patterns.
+- Request-body validation cases for missing bodies, missing required properties, nulls, additional properties, and nested schemas.
+- Authentication cases for missing credentials, invalid credentials, and configured OAuth2/OpenID scope fixtures.
+- Optional baseline positive (`2xx`) `Test Valid Case` per operation via `includeValidCase: true`.
+- Deterministic output across runs (targets `paths` operations; `webhooks` are parsed and skipped).
 
-## Current Scope
+## Example
 
-- OpenAPI 3.0.x, OpenAPI 3.1.x, and Swagger 2.0 input specs are supported.
-- Generation currently processes operations under `paths`.
-- OpenAPI `webhooks` are parsed but are not yet converted into generated test suites.
-- For webhook-only specs (no `paths`), generation completes successfully with zero suites.
-
-## See It in Action
-
-Given this OpenAPI spec with a `page` query parameter (`minimum: 1`):
+Given `openapi.yaml`:
 
 ```yaml
+openapi: 3.0.3
+info: { title: Demo, version: 1.0.0 }
 paths:
   /users:
     get:
+      operationId: listUsers
       parameters:
         - name: page
           in: query
-          schema:
-            type: integer
-            minimum: 1
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: OK }
 ```
 
-Run the generator:
+Run:
 
 ```bash
 openapi-testgen \
   --spec-file openapi.yaml \
   --output-dir ./generated \
   --generator test-suite-writer \
-  --generator-option format=json \
   --generator-option outputFileName=test-suites.json
 ```
 
-Generated output (`test-suites.json`):
+`generated/test-suites.json` (excerpt):
 
 ```json
 {
-    "listUsers": {
-        "path": "/users",
+  "listUsers": {
+    "path": "/users",
+    "method": "GET",
+    "operationName": "listUsers",
+    "testCases": [
+      {
+        "name": "Invalid Query page parameter: Integer Breaking",
         "method": "GET",
-        "operationName": "listUsers",
-        "testCases": [
-            {
-                "name": "Invalid Query page parameter: Out Of Minimum Boundary Number",
-                "method": "GET",
-                "path": "/users",
-                "queryParams": { "page": 0 },
-                "headers": [{ "key": "X-API-Key", "value": "test-api-key-123" }],
-                "expectedStatusCode": 400
-            },
-            {
-                "name": "Invalid Query page parameter: Integer Breaking",
-                "method": "GET",
-                "path": "/users",
-                "queryParams": { "page": 1.5 },
-                "headers": [{ "key": "X-API-Key", "value": "test-api-key-123" }],
-                "expectedStatusCode": 400
-            }
-        ]
-    }
+        "path": "/users",
+        "queryParams": { "page": 1.5 },
+        "headers": [],
+        "expectedStatusCode": 400
+      },
+      {
+        "name": "Invalid Query page parameter: Invalid Type",
+        "method": "GET",
+        "path": "/users",
+        "queryParams": { "page": "abc" },
+        "headers": [],
+        "expectedStatusCode": 400
+      },
+      {
+        "name": "Invalid Query page parameter: Out Of Minimum Boundary Number",
+        "method": "GET",
+        "path": "/users",
+        "queryParams": { "page": 0 },
+        "headers": [],
+        "expectedStatusCode": 400
+      }
+    ]
+  }
 }
 ```
 
-These tests catch APIs that accept `page=0` (below minimum) or `page=1.5` (non-integer) when the spec says `integer, minimum: 1`. Without these tests, clients might receive wrong data instead of a 400 error.
-
 ## Installation
 
-### Gradle Plugin
-
-Add the plugin to your `build.gradle.kts`:
+Gradle plugin ([Plugin Portal](https://plugins.gradle.org/plugin/art.galushko.openapi-test-generator)):
 
 ```kotlin
 plugins {
@@ -106,41 +105,18 @@ plugins {
 }
 ```
 
-See the [installation guide](https://docs.galushko.art/openapi-test-generator/getting-started/installation/#version-placeholders) for where to look up `<version>`.
-
-[View on Gradle Plugin Portal](https://plugins.gradle.org/plugin/art.galushko.openapi-test-generator)
-
-### CLI (npm)
-
-The easiest way to install the CLI:
+CLI via npm (uses native binaries where available, falls back to bundled JAR requiring Java 21+):
 
 ```bash
 npm install -g @openapi-testgen/cli
 openapi-testgen --help
 ```
 
-Native binaries are automatically used when available. Falls back to the bundled JAR (requires Java 21+) on unsupported platforms.
+Native and JVM ZIP archives are on [GitHub Releases](https://github.com/GalushkoArt/openapi-testgen-monorepo/releases). See [Installation](https://docs.galushko.art/openapi-test-generator/getting-started/installation/#version-placeholders) for platform notes and versions.
 
-Also available via pnpm, yarn, or bun. See [Installation](https://docs.galushko.art/openapi-test-generator/getting-started/installation/#cli-via-npm) for platform notes and npm-wrapper behavior.
+## Quick start
 
-### CLI (Manual)
-
-Download from [GitHub Releases](https://github.com/GalushkoArt/openapi-testgen-monorepo/releases):
-
-- **Native binary** (fastest, no JVM required): `openapi-testgen-<version>-<platform>.zip`
-- **JVM distribution** (portable): `openapi-testgen-<version>.zip`
-  - Contains launcher scripts and `openapi-testgen-<version>-all.jar`
-
-Or build from source:
-
-```bash
-./gradlew :cli:installDist
-./cli/build/install/openapi-testgen/bin/openapi-testgen --help
-```
-
-## Quick Start
-
-### Using the Gradle Plugin
+Gradle (`./gradlew generateOpenApiTests`):
 
 ```kotlin
 openApiTestGenerator {
@@ -159,13 +135,7 @@ openApiTestGenerator {
 }
 ```
 
-```bash
-./gradlew generateOpenApiTests
-```
-
-### Using the CLI
-
-Generate Rest-Assured Java tests:
+CLI (RestAssured Java tests or YAML config):
 
 ```bash
 openapi-testgen \
@@ -175,140 +145,47 @@ openapi-testgen \
   --generator-option templateSet=restassured-java \
   --generator-option templateVariables.package=com.example.generated \
   --generator-option templateVariables.baseUrl=http://localhost:8080
+
+# Or load shared settings from YAML
+openapi-testgen --config-file openapi-testgen.yaml
 ```
 
-Generate JSON test suites for data-driven frameworks:
+Built-in generators:
 
-```bash
-openapi-testgen \
-  --spec-file openapi.yaml \
-  --output-dir ./test-data \
-  --generator test-suite-writer \
-  --generator-option outputFileName=tests.json
-```
-
-## Output Formats
-
-| Generator           | Output                          | Use Case                                                |
-|---------------------|---------------------------------|---------------------------------------------------------|
-| `template`          | Java/Kotlin/custom test classes | Rest-Assured, Spring MockMvc, custom mustache templates |
-| `test-suite-writer` | JSON/YAML test suites           | Data-driven frameworks, custom runners                  |
-
-## Configuration
-
-All settings work identically across the CLI (`--setting`, `--config-file`), the Gradle DSL, and a
-shared YAML config file — for example security credentials for protected endpoints, operation
-filtering, budget limits for complex specs, and the optional positive baseline case:
-
-```yaml
-specFile: "openapi.yaml"
-outputDir: "./build/generated"
-generator: "template"
-generatorOptions:
-    templateSet: "restassured-java"
-    templateVariables:
-        package: "com.example.tests"
-        baseUrl: "http://localhost:8080"
-testGenerationSettings:
-    includeValidCase: true
-    validSecurityValues:
-        ApiKeyAuth: "test-key"
-```
-
-Use with CLI: `openapi-testgen --config-file config.yaml`
-
-- [Configuration guide](https://docs.galushko.art/openapi-test-generator/how-to/configuration/) — config file, operation filtering, ignore rules, security values
-- [Distribution settings](https://docs.galushko.art/openapi-test-generator/reference/distribution-settings/) — every key, default, and precedence rule (including budget controls)
-
-## Architecture
-
-The generator uses a **provider-rule** architecture:
-
-- **Providers** orchestrate test generation for different aspects (parameters, body, auth)
-- **Rules** encode specific OpenAPI constraints (min/max, required, patterns)
-- **Generators** output test artifacts (code or data files)
-
-```
-OpenAPI Spec → Parser → Providers → Rules → Test Cases → Generator → Output
-```
-
-All wiring is explicit and reflection-free, enabling GraalVM native compilation.
-
-## Module Map
-
-| Module                | Purpose                                   |
-|-----------------------|-------------------------------------------|
-| `model`               | Core data types (`TestCase`, `TestSuite`) |
-| `example-value`       | Schema-based example value generation     |
-| `core`                | Test generation engine                    |
-| `generator-template`  | Mustache-based code generation            |
-| `pattern-value`       | Regex pattern-based value generation      |
-| `pattern-support`     | Pattern module integration                |
-| `distribution-bundle` | Bundled distribution for CLI/plugin       |
-| `plugin`              | Gradle plugin                             |
-| `cli`                 | Command-line interface                    |
-
-## Extension Points
-
-Extend the generator with custom components:
-
-- **Rules**: `SimpleSchemaValidationRule`, `AuthValidationRule`
-- **Providers**: `TestCaseProvider<T>`
-- **Generators**: `ArtifactGeneratorFactory`, `ArtifactGenerator`
-- **Modules**: `TestGenerationModule`
-- **Templates**: Custom Mustache templates for code generation
-
-See the [SPI documentation](https://docs.galushko.art/openapi-test-generator/reference/spi/) and the [Custom templates guide](https://docs.galushko.art/openapi-test-generator/how-to/generators/#custom-mustache-templates).
+| Generator | Output | Best for |
+|---|---|---|
+| `template` | Java, Kotlin, or custom Mustache classes (`restassured-java`, `restassured-kotlin`, Spring Boot 3 and 4, JUnit 5 and 6) | Running tests directly in your build |
+| `test-suite-writer` | JSON or YAML test suites | Data-driven and custom test runners |
 
 ## Samples
 
-Working examples in the `samples/` directory:
-
-- [Java + Spring + Rest-Assured](samples/java-spring-rest-assured/README.md)
-- [Kotlin + Spring + Rest-Assured](samples/kotlin-spring-rest-assured/README.md)
-- [Java + Spring + File Writer](samples/java-spring-file-writer/README.md)
+- [Java + Spring Boot 3 + RestAssured](samples/java-spring-rest-assured/README.md)
+- [Kotlin + Spring Boot 3 + RestAssured + custom templates](samples/kotlin-spring-rest-assured/README.md)
+- [Java + Spring Boot 4 + JUnit 6 + Jackson 3 + RestAssured 7](samples/java-spring-boot-4-rest-assured/README.md)
+- [Kotlin + Spring Boot 4 + JUnit 6 + Jackson 3 + RestAssured 7](samples/kotlin-spring-boot-4-rest-assured/README.md)
+- [Java + Spring Boot 3 + File Writer](samples/java-spring-file-writer/README.md)
 
 ## Documentation
 
-- [Getting Started Guide](https://docs.galushko.art/openapi-test-generator/getting-started/)
-- [Configuration Guide](https://docs.galushko.art/openapi-test-generator/how-to/configuration/)
-- [Generators Guide](https://docs.galushko.art/openapi-test-generator/how-to/generators/)
-- [Architecture Concepts](https://docs.galushko.art/openapi-test-generator/concepts/architecture/)
-- [API Reference (Dokka)](https://docs.galushko.art/openapi-test-generator/api/)
+- [Quick start](https://docs.galushko.art/openapi-test-generator/getting-started/)
+- [Configuration](https://docs.galushko.art/openapi-test-generator/how-to/configuration/)
+- [Distribution settings](https://docs.galushko.art/openapi-test-generator/reference/distribution-settings/)
+- [Generators](https://docs.galushko.art/openapi-test-generator/how-to/generators/)
+- [Architecture](https://docs.galushko.art/openapi-test-generator/concepts/architecture/) and [Modules](https://docs.galushko.art/openapi-test-generator/modules/)
+- [SPI reference](https://docs.galushko.art/openapi-test-generator/reference/spi/)
 
-## Building from Source
+## Building from source
 
-Requirements:
-
-- Java 21
-- Kotlin 2.3.x
+Requires Java 21 (Kotlin 2.4.x is managed by the Gradle wrapper):
 
 ```bash
-# Run all checks (aggregates every included build's `check` plus the samples)
-./gradlew check
-
-# Build CLI distribution
-./gradlew :cli:installDist
-
-# Build native binary (requires GraalVM)
-./gradlew :cli:nativeCompile
+./gradlew check               # Lint, tests, binary compatibility, and samples
+./gradlew :cli:installDist    # JVM CLI distribution
+./gradlew :cli:nativeCompile  # GraalVM native binary
 ```
 
-## Contributing
-
-Contributions are welcome! Please start with [Development setup](https://docs.galushko.art/openapi-test-generator/contributing/development-setup/) and [Publishing artifacts](https://docs.galushko.art/openapi-test-generator/contributing/publishing/) for:
-
-- Development setup
-- Code style guidelines
-- Testing requirements
-- Pull request process
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [Development setup](https://docs.galushko.art/openapi-test-generator/contributing/development-setup/) to contribute.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Acknowledgments
-
-- [swagger-parser](https://github.com/swagger-api/swagger-parser) for OpenAPI parsing
-- [Mustache.java](https://github.com/spullara/mustache.java) for template rendering
-- [regexp-gen](https://github.com/Cornutum/regexp-gen) for regex-based value generation
+MIT License. See [LICENSE](LICENSE). Built with [swagger-parser](https://github.com/swagger-api/swagger-parser) and [Mustache.java](https://github.com/spullara/mustache.java).

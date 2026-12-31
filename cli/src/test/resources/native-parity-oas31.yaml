@@ -1,0 +1,163 @@
+openapi: 3.1.0
+info:
+  title: Native Parity OAS 3.1 API
+  version: 1.0.0
+  x-spec-ext: parity-oas31
+
+servers:
+  - url: "https://{env}.api.example.test/{version}"
+    description: Parity server
+    variables:
+      env:
+        default: staging
+        enum: [staging, prod]
+        description: Deployment environment
+      version:
+        default: v1
+        description: API version
+
+paths:
+  /events/{event$Id}:
+    post:
+      operationId: 123createEvent
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: event$Id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 3
+          example: "evt$001"
+        - name: $filter
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+          example: "status eq '$active'"
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: 2025-07-01T00:00:00Z
+        - name: onDate
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          example: 2025-07-01
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventPayload"
+      responses:
+        "201":
+          description: Created
+          headers:
+            X-Audit-Header:
+              $ref: "#/components/headers/X-Audit-Header"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPayload"
+        "400":
+          description: Bad Request
+
+  /audit/ping:
+    trace:
+      operationId: traceAudit
+      security:
+        - OAuth2: [events:read]
+      parameters:
+        - name: trace$Key
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+          example: "k$1"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    OAuth2:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: "https://auth.example.test/authorize"
+          tokenUrl: "https://auth.example.test/token"
+          refreshUrl: "https://auth.example.test/refresh"
+          scopes:
+            events:read: Read events
+            events:write: Write events
+        clientCredentials:
+          tokenUrl: "https://auth.example.test/token"
+          scopes:
+            events:read: Read events
+
+  headers:
+    X-Audit-Header:
+      description: Audit trace header
+      required: true
+      deprecated: true
+      example: "audit-$token"
+      schema:
+        type: string
+        minLength: 3
+
+  schemas:
+    EventPayload:
+      type: object
+      required:
+        - eventId
+        - occurredAt
+        - eventDate
+        - rawBlob
+      xml:
+        name: EventPayload
+        namespace: "https://example.test/ns"
+        prefix: ev
+        attribute: false
+        wrapped: false
+      x-schema-tag: temporal-parity
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          example: "123e4567-e89b-12d3-a456-426614174000"
+        occurredAt:
+          type: string
+          format: date-time
+          example: 2025-07-01T12:00:00Z
+        eventDate:
+          type: string
+          format: date
+          example: 2025-07-01
+        rawBlob:
+          type: string
+          format: byte
+          example: "aGVsbG8="
+        tag:
+          type: string
+          minLength: 2
+          example: "$cost-100"

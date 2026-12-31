@@ -1,12 +1,13 @@
 ---
-description: Gradle plugin reference for OpenAPI Test Generator. Documents extension properties, testGenerationSettings DSL, task registration, and automatic source set wiring.
+description: Gradle plugin reference covering compatibility, extension fields, testGenerationSettings and parserSettings DSLs, task registration, and automatic test wiring.
 ---
 
 # Gradle plugin reference
 
 Plugin id: `art.galushko.openapi-test-generator`
+Implementation: `art.galushko.openapi.testgen.plugin.OpenApiTestGeneratorPlugin`
 
-Implementation class: `art.galushko.openapi.testgen.plugin.OpenApiTestGeneratorPlugin`
+Requires Java 21+. Consumer builds are tested against Gradle `8.5`, `8.14.9`, `9.6.1`, and `9.9.4`, and the plugin supports the Gradle configuration cache.
 
 ## Adding to an existing project
 
@@ -14,154 +15,129 @@ Implementation class: `art.galushko.openapi.testgen.plugin.OpenApiTestGeneratorP
 
 ```kotlin
 plugins {
+    id("java")
     id("art.galushko.openapi-test-generator") version "<version>"
 }
+
+repositories {
+    mavenCentral()
+}
 ```
-See [Version placeholders](../getting-started/installation.md#version-placeholders) for how to choose `<version>`.
+
+See [Version placeholders](../getting-started/installation.md#version-placeholders) for release versions.
 
 ### Step 2: Configure the generator
-
-Minimum configuration:
 
 ```kotlin
 openApiTestGenerator {
     specFile.set("src/main/resources/openapi.yaml")
     outputDir.set(layout.buildDirectory.dir("generated/openapi-tests"))
-    generator.set("template") // or "test-suite-writer"
+    generator.set("template")
+    generatorOptions.putAll(
+        mapOf(
+            "templateSet" to "restassured-java",
+            "templateVariables" to mapOf(
+                "package" to "com.example.generated",
+                "baseUrl" to "http://localhost:8080",
+            ),
+        )
+    )
 }
 ```
 
 ### Step 3: Add test dependencies
 
-For the template generator with RestAssured:
+Built-in RestAssured Java and Kotlin templates target JUnit Jupiter (JUnit 5 or JUnit 6) and import Jackson (`com.fasterxml.jackson.databind` by default, or `tools.jackson.databind` when `jacksonVersion=3` or `springBootVersion=4`). Gradle 9 and JUnit 5.14+ require `junit-platform-launcher` on `testRuntimeOnly`:
 
 ```kotlin
 dependencies {
-    testImplementation("io.rest-assured:rest-assured:5.5.0")
-    testImplementation("org.junit.jupiter:junit-jupiter:5.10.0")
+    testImplementation("io.rest-assured:rest-assured:5.5.7")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.14.4")
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.23.1")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 ```
 
-### Step 4: Run in CI
+### Step 4: Run tests
 
 ```bash
 ./gradlew test
 ```
 
-Or explicitly:
-
-```bash
-./gradlew generateOpenApiTests test
-```
-
-See [CI/CD integration](../how-to/ci-cd.md) for job wiring patterns.
-
 ## Extension: `openApiTestGenerator` {#extension-properties}
 
-Apply and configure:
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `configFile` | `Property<String>` | unset | Optional YAML config path relative to project dir. |
+| `specFile` | `Property<String>` | unset | OpenAPI 3.x or Swagger 2.0 file path or URL. |
+| `outputDir` | `DirectoryProperty` | unset | Output directory for generated artifacts. |
+| `generator` | `Property<String>` | unset | `template` or `test-suite-writer`. Unset falls back to YAML without auto-wiring. |
+| `generatorOptions` | `MapProperty<String, Any>` | `{}` | Generator-specific options. |
+| `testGenerationSettings` | `TestGenerationSettingsExtension` | defaults | Typed nested DSL block. |
+| `parserSettings` | `ParserSettingsExtension` | defaults | SnakeYAML parser limits DSL block. |
+| `manualOnly` | `Property<Boolean>` | `false` | Drops task dependency for `template`; disables wiring for `test-suite-writer`. |
+| `alwaysWriteTests` | `Property<Boolean>` | unset | Writes output on errors; task still fails when errors exist. |
+| `logLevel` | `Property<String>` | unset | Deprecated. Ignored by the Gradle daemon; use `--info` or `--debug`. |
+
+### Nested extension: `parserSettings`
+
+Fields: `yamlCodePointLimit`, `yamlMaxAliasesForCollections`, `yamlAllowRecursiveKeys`, `yamlNestingDepthLimit`.
 
 ```kotlin
-plugins {
-    id("art.galushko.openapi-test-generator") version "<version>"
-}
-
 openApiTestGenerator {
-    specFile.set("src/test/resources/openapi.yaml")
-    outputDir.set(layout.buildDirectory.dir("generated/openapi-tests"))
-    generator.set("template")
-}
-```
-
-Example: configure example value options:
-
-```kotlin
-openApiTestGenerator {
-    testGenerationSettings {
-        exampleValues.putAll(
-            mapOf(
-                "includeOptionalExampleProperties" to true,
-                "includeWriteOnly" to false,
-                "useSchemaExampleFallback" to true,
-                "fullExample" to true,
-            )
-        )
-    }
     parserSettings {
         yamlCodePointLimit.set(10_000_000)
     }
 }
 ```
 
-### Fields
+## Nested extension: `testGenerationSettings` {#test-generation-settings}
 
-- `configFile: Property<String>` (optional): path to YAML config.
-- `specFile: Property<String>`: path to the OpenAPI 3.x or Swagger 2.0 spec (relative to project dir or absolute).
-- `outputDir: DirectoryProperty`: output directory for generated artifacts.
-- `generator: Property<String>`: generator id (`template` or `test-suite-writer`). Unset by default (the convention is an empty string, treated as unset); when left unset, the id must come from the YAML config file's `generator` field, and no source-set auto-wiring is applied.
-- `generatorOptions: MapProperty<String, Any>`: generator-specific options.
-- `testGenerationSettings: TestGenerationSettingsExtension`: typed settings DSL (nested block).
-- `parserSettings: ParserSettingsExtension`: parser settings DSL (SnakeYAML).
-- `manualOnly: Property<Boolean>` (default `false`): disable automatic wiring when `true`.
-- `alwaysWriteTests: Property<Boolean>` (optional): force writing artifacts even when generation fails.
-- `logLevel: Property<String>` (optional, deprecated): has no effect inside Gradle — the daemon owns the SLF4J binding; use `--info`/`--debug` instead. The value is still validated.
-
-### Nested extension: `parserSettings { ... }`
-
-- `yamlCodePointLimit: Property<Int>`
-- `yamlMaxAliasesForCollections: Property<Int>`
-- `yamlAllowRecursiveKeys: Property<Boolean>`
-- `yamlNestingDepthLimit: Property<Int>`
-
-## Nested extension: `testGenerationSettings { ... }` {#test-generation-settings}
+| Field | Type |
+|---|---|
+| `includeOperations` | `MapProperty<String, Any>` |
+| `ignoreTestCases` | `MapProperty<String, Any>` |
+| `ignoreSchemaValidationRules` | `SetProperty<String>` |
+| `ignoreAuthValidationRules` | `SetProperty<String>` |
+| `maxSchemaDepth` | `Property<Int>` |
+| `maxMergedSchemaDepth` | `Property<Int>` |
+| `maxSchemaCombinations` | `Property<Int>` |
+| `maxTestCasesPerOperation` | `Property<Int>` |
+| `maxErrors` | `Property<Int>` |
+| `errorMode` | `Property<ErrorMode>` |
+| `includeValidCase` | `Property<Boolean>` |
+| `responseAssertion` | `Property<ResponseAssertion>` |
+| `validSecurityValues` | `MapProperty<String, String>` |
+| `overrideBasicTestData` | `MapProperty<String, String>` |
+| `exampleValues` | `MapProperty<String, Any>` |
+| `patternGeneration` | `MapProperty<String, Any>` |
 
 ```kotlin
+import art.galushko.openapi.testgen.config.ResponseAssertion
+import art.galushko.openapi.testgen.model.error.ErrorMode
+
 openApiTestGenerator {
     testGenerationSettings {
-        maxSchemaDepth.set(50)
-        maxSchemaCombinations.set(100)
-        maxTestCasesPerOperation.set(1000)
-        maxErrors.set(100)
-        errorMode.set(art.galushko.openapi.testgen.model.error.ErrorMode.COLLECT_ALL)
+        errorMode.set(ErrorMode.COLLECT_ALL)
+        responseAssertion.set(ResponseAssertion.STATUS)
         includeOperations.put("/users/{userId}", listOf("GET"))
         validSecurityValues.put("ApiKeyAuth", "test-key")
+        exampleValues.put("fullExample", true)
     }
 }
 ```
 
-### Fields
-
-- `includeOperations: MapProperty<String, Any>`
-- `ignoreTestCases: MapProperty<String, Any>`
-- `ignoreSchemaValidationRules: SetProperty<String>`
-- `ignoreAuthValidationRules: SetProperty<String>`
-- `maxSchemaDepth: Property<Int>`
-- `overrideBasicTestData: MapProperty<String, String>`
-- `maxSchemaCombinations: Property<Int>`
-- `maxMergedSchemaDepth: Property<Int>`
-- `maxTestCasesPerOperation: Property<Int>`
-- `validSecurityValues: MapProperty<String, String>`
-- `errorMode: Property<ErrorMode>`
-- `includeValidCase: Property<Boolean>`
-- `maxErrors: Property<Int>`
-- `exampleValues: MapProperty<String, Any>` (raw map passed to core)
-- `patternGeneration: MapProperty<String, Any>` (raw map parsed by pattern support)
-
-`includeOperations` expects a map of path strings to a list of HTTP methods (e.g., `listOf("GET")`).
-
 ## Task: `generateOpenApiTests`
 
-The plugin registers a single task:
-
-- Name: `generateOpenApiTests`
-- Group: `verification`
+The plugin registers `generateOpenApiTests` in the `verification` group. It tracks local `specFile` content (from DSL or YAML) for up-to-date checks.
 
 ### Registering additional tasks
 
-Register extra `OpenApiTestGeneratorTask` instances to generate from several specs or
-configurations in one build. Directly registered tasks are not fed by the
-`openApiTestGenerator { ... }` extension and are not auto-wired into source sets — configure
-their inputs on the task itself (note that the task-level `configFile` is a `RegularFileProperty`,
-so pass a file, not a string):
+Extra `OpenApiTestGeneratorTask` instances do not inherit `openApiTestGenerator { ... }` settings and are not auto-wired. Configure inputs directly (`configFile` on the task is a `RegularFileProperty`):
 
 ```kotlin
 import art.galushko.openapi.testgen.plugin.OpenApiTestGeneratorTask
@@ -174,29 +150,17 @@ tasks.register<OpenApiTestGeneratorTask>("generateOpenApiTestsYaml") {
 
 ## Wiring behavior
 
-Wiring depends on `generator` and `manualOnly`:
+Wiring applies when both `generator` and `outputDir` are set in the Gradle DSL (values coming only from YAML are not auto-wired):
 
-- `template`:
-  - Adds `outputDir` to the test source set
-  - Wires compilation (`compileTestJava` / `compileTestKotlin`) to depend on generation when `manualOnly=false`
-- `test-suite-writer`:
-  - Wires generated files into `processTestResources` when `manualOnly=false`
+- `template`: always adds `outputDir` to the test source set. When `manualOnly` is `false`, `compileTestJava` and `compileTestKotlin` depend on `generateOpenApiTests`; when `manualOnly` is `true`, only that task dependency is omitted.
+- `test-suite-writer`: when `manualOnly` is `false`, adds `outputDir` to `processTestResources` with the task dependency; when `manualOnly` is `true`, omits both resource wiring and the task dependency.
 
 ## Operation scope
 
-- Generation currently targets operations under `paths`.
-- OpenAPI `webhooks` are parsed but are not yet generated into test suites.
-- Swagger 2.0 input is normalized to the same OpenAPI model used for generation. See [Supported specifications](supported-specifications.md).
-- When a spec contains only `webhooks` and no `paths`, `generateOpenApiTests` completes successfully with zero generated suites.
+Generation processes operations under `paths` from OpenAPI 3.x and normalized Swagger 2.0 specs. OpenAPI `webhooks` are parsed and skipped; a webhook-only spec succeeds with zero suites.
 
-## See also
+## Related docs
 
-- [Include operations](../how-to/configuration.md#include-operations) - Target specific operations (recommended)
-- [Ignore rules](../how-to/configuration.md#ignore-rules) - Filter by exclusion
-- [CI/CD integration](../how-to/ci-cd.md) - CI job wiring patterns
-- [Test-suite-writer](../how-to/generators.md#test-suite-writer-generator) - JSON/YAML output format
-
-## Distribution defaults
-
-See [Distribution settings](distribution-settings.md) for the shared defaults and precedence
-used by the CLI and Gradle plugin.
+- [Distribution settings](distribution-settings.md)
+- [Gradle integration](../getting-started/gradle-integration.md)
+- [CI/CD integration](../how-to/ci-cd.md)

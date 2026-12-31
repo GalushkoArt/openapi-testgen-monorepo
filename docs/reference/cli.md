@@ -1,63 +1,48 @@
 ---
-description: Command-line interface reference for openapi-testgen. Covers options, nested flag syntax, usage examples, and CI integration patterns.
+description: Command-line interface reference for openapi-testgen covering flags, nested key syntax, separators, JVM tuning, and exit codes.
 ---
 
 # CLI reference
 
-Command: `openapi-testgen`
+Command: `openapi-testgen [options]`
 
-## Installation
-
-See:
-
-- [Installation](../getting-started/installation.md) - npm, native, JVM, and source-build installation paths
-
-## Usage
-
-```bash
-openapi-testgen [options]
-```
+See [Installation](../getting-started/installation.md) for npm, native binary, JVM distribution, and source build setup.
 
 ## Operation scope
 
-- `--spec-file` accepts OpenAPI 3.0.x, OpenAPI 3.1.x, and Swagger 2.0 YAML or JSON specs.
-- Generation currently targets operations from `paths`.
-- `webhooks` are parsed but not generated as test suites.
-- If the spec contains only `webhooks` and no `paths`, the command succeeds and reports zero generated suites.
+`--spec-file` accepts OpenAPI 3.0.x, OpenAPI 3.1.x, and Swagger 2.0 YAML or JSON files and URLs. Generation targets operations under `paths`. OpenAPI `webhooks` are parsed and skipped; a webhook-only spec exits `0` with zero suites.
 
 ## Core options {#core-options}
 
-- `--help`, `-h`: show help
-- `--version`, `-V`: show version
-- `--config-file <path>`: path to YAML config file
-- `--spec-file <path>`: path to OpenAPI 3.x or Swagger 2.0 spec file (YAML/JSON)
-- `--output-dir <path>`: output directory for generated files
-- `--generator <id>`: generator id (e.g. `template`, `test-suite-writer`)
-- `--always-write-test`: write artifacts even if generation reports errors; when artifacts are written, the command exits successfully and the report still includes the errors (default: false)
-- `--log-level <level>`: log level for generator logs (ALL, TRACE, DEBUG, INFO, WARN, ERROR, OFF; default: INFO)
+| Flag | Value | Description |
+|---|---|---|
+| `-h`, `--help` | none | Print usage and exit `0`. |
+| `-V`, `--version` | none | Print version and exit `0`. |
+| `--config-file` | `<path>` | YAML base config file path. |
+| `--spec-file` | `<path>` | OpenAPI 3.x or Swagger 2.0 spec path or URL. |
+| `--output-dir` | `<path>` | Output directory for generated artifacts. |
+| `--generator` | `<id>` | Generator id (`template` or `test-suite-writer`). |
+| `--always-write-test` | none | Write artifacts even on errors; still exits `1` when errors exist. |
+| `--log-level` | `<level>` | `ALL`, `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `OFF` (default `INFO`). |
 
 ## npm wrapper options {#npm-options}
 
-When installed via npm, the wrapper script provides additional options:
-
-- `--prefer-jar`: Force JAR execution, skipping native binary detection in the npm wrapper (requires Java 21+)
+- `--prefer-jar`: skip native binary detection and run the bundled JAR (requires Java 21+). Available only in the npm wrapper.
 
 ## Generator options {#generator-options}
 
-- `--generator-option <key=value>`: generator option (repeatable). Supports dot notation for nested maps and `[]` for lists.
+- `--generator-option <key=value>`: repeatable generator option. Supports dot notation for nested maps and `[]` for lists. Multiple values inside one flag are separated by commas (`,`).
 
 ## Settings {#settings}
 
-- `--setting <key.nested.path=value>`: test generation setting (repeatable). Supports dot notation for nested maps and `[]` for lists.
-- `--parser-setting <key.nested.path=value>`: parser setting (repeatable). Supports dot notation for nested maps and `[]` for lists.
+- `--setting <key.path=value>`: repeatable `testGenerationSettings` override. Supports dot notation and `[]` list appends. Multiple values inside one flag are separated by semicolons (`;`).
+- `--parser-setting <key=value>`: repeatable `parserSettings` override (for example `yamlCodePointLimit=10000000`). Multiple values inside one flag are separated by commas (`,`).
 
-Parser settings are resolved under `parserSettings`:
-
-- SnakeYAML limits, for example `yamlCodePointLimit=10000000`
+Keys containing `.` (such as paths like `/v1.0/users` or dotted OAuth2 scopes) and bracketed scoped security keys (such as `oauth2[read]` or `oauth2[]`) cannot be passed reliably via `--setting`. Configure them in a YAML config file.
 
 ## Nested option examples
 
-### Template variables
+Template variables:
 
 ```bash
 openapi-testgen \
@@ -68,107 +53,52 @@ openapi-testgen \
   --generator-option templateVariables.baseUrl=http://localhost:8080
 ```
 
-### List values via `[]`
+List values via `[]`:
 
 ```bash
 openapi-testgen \
   --spec-file ./openapi.yaml \
   --output-dir ./build/generated-tests \
   --generator template \
-  --setting exampleValues.providers[]=enum \
-  --setting exampleValues.providers[]=const
+  --generator-option templateVariables.baseUrl=http://localhost:8080 \
+  --setting 'ignoreSchemaValidationRules[]=art.galushko.openapi.testgen.rules.schema.InvalidEnumValueSchemaValidationRule'
 ```
 
-### Example values options
+Parser settings and operation filtering:
 
 ```bash
 openapi-testgen \
   --spec-file ./openapi.yaml \
-  --output-dir ./build/generated-tests \
-  --generator template \
-  --setting exampleValues.includeOptionalExampleProperties=true \
-  --setting exampleValues.includeWriteOnly=false \
-  --setting exampleValues.useSchemaExampleFallback=true \
-  --setting exampleValues.fullExample=true
-```
-
-### Parser settings and parse options
-
-```bash
-openapi-testgen \
-  --spec-file ./openapi.yaml \
-  --output-dir ./build/generated-tests \
+  --output-dir ./generated \
   --generator test-suite-writer \
-  --parser-setting yamlCodePointLimit=10000000
-```
-
-### Target operations with includeOperations
-
-```bash
-openapi-testgen \
-  --spec-file ./openapi.yaml \
-  --output-dir ./build/generated-tests \
-  --generator test-suite-writer \
-  --generator-option outputFileName=generated.json \
+  --generator-option outputFileName=test-suites.json \
+  --parser-setting yamlCodePointLimit=10000000 \
   --setting 'includeOperations./users/{userId}[]=GET'
 ```
 
-## Worked example: target a single operation
-
-See [Include operations](../how-to/configuration.md#include-operations) for a full walkthrough (YAML + CLI + expected output excerpt).
-
-## CI integration
-
-### Using in shell scripts
+Environment variable override (YAML config files do not expand variables):
 
 ```bash
-#!/bin/bash
-set -e
-
+export API_TEST_KEY="my-secret-key"
 openapi-testgen \
-  --spec-file openapi.yaml \
-  --output-dir ./generated \
-  --generator test-suite-writer \
-  --generator-option outputFileName=test-suites.json
-```
-
-### Environment variables
-
-YAML config files do not expand environment variables by themselves. Use CLI flags for overrides:
-
-```bash
-API_TEST_KEY=my-secret-key openapi-testgen \
   --config-file openapi-testgen.yaml \
   --setting "validSecurityValues.ApiKeyAuth=${API_TEST_KEY}"
 ```
 
-Or use a wrapper script:
+## JVM launcher options
 
-```bash
-#!/bin/bash
-openapi-testgen \
-  --spec-file openapi.yaml \
-  --output-dir ./generated \
-  --generator test-suite-writer \
-  --generator-option outputFileName=test-suites.json \
-  --setting "validSecurityValues.ApiKeyAuth=${API_TEST_KEY:-default-key}"
-```
+The npm JAR fallback and GitHub Release JVM launchers pass `-XX:+IgnoreUnrecognizedVMOptions -XX:TieredStopAtLevel=1` by default for faster CLI startup. Set `OPENAPI_TESTGEN_JVM_OPTS` to override those flags (for example, `OPENAPI_TESTGEN_JVM_OPTS="-Xmx4g"`).
 
 ## Exit codes
 
-- `0`: success
-- `1`: failure
+| Code | Meaning |
+|---|---|
+| `0` | Generation succeeded, or help/version was printed. |
+| `1` | Generation failed, config validation failed, or errors occurred (even with `--always-write-test`). |
+| `2` | Invalid command syntax or unknown CLI flag. |
 
-## See also
+## Related docs
 
-- [Getting started](../getting-started/index.md) - Fastest path to useful output
-- [End-to-end workflow](../getting-started/end-to-end-workflow.md) - Complete workflow from spec to tests
-- [Include operations](../how-to/configuration.md#include-operations) - Target specific operations
-- [Ignore rules](../how-to/configuration.md#ignore-rules) - Filter by exclusion
-- [CI/CD integration](../how-to/ci-cd.md) - CI job wiring patterns
-- [Test-suite-writer](../how-to/generators.md#test-suite-writer-generator) - Output format details
-
-## Distribution defaults
-
-See [Distribution settings](distribution-settings.md) for the shared defaults and precedence
-used by the CLI and Gradle plugin.
+- [Distribution settings](distribution-settings.md)
+- [Configuration](../how-to/configuration.md)
+- [Generators](../how-to/generators.md)

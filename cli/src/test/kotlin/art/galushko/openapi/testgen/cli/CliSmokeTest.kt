@@ -269,7 +269,7 @@ class CliSmokeTest {
     @CsvSource(
         value = [
             "false,1,false",
-            "true,0,true",
+            "true,1,true",
         ]
     )
     fun alwaysWriteTestShouldControlExitCodeAndArtifacts(
@@ -289,7 +289,6 @@ class CliSmokeTest {
             "--output-dir", out.toString(),
             "--generator", "test-suite-writer",
             "--generator-option", "outputFileName=generated.json",
-            "--setting", "maxSchemaCombinations=3",
         )
         if (alwaysWriteTests) {
             args += "--always-write-test"
@@ -421,6 +420,14 @@ class CliSmokeTest {
                         type: integer
                         minimum: 1
                         maximum: 100
+                    - name: bulkIds
+                      in: query
+                      required: false
+                      schema:
+                        type: array
+                        minItems: 5000
+                        items:
+                          type: string
                   requestBody:
                     required: true
                     content:

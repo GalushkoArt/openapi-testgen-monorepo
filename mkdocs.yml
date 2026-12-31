@@ -5,6 +5,9 @@ repo_name: GalushkoArt/openapi-testgen-monorepo
 repo_url: https://github.com/GalushkoArt/openapi-testgen-monorepo
 docs_dir: docs
 strict: true
+validation:
+  links:
+    anchors: warn
 
 theme:
   name: material
@@ -33,12 +36,11 @@ theme:
         icon: material/brightness-4
         name: Switch to system preference
   features:
-    # Navigation
+    # Navigation. Keep navigation.instant off: it intercepts links to every page in sitemap.xml, and
+    # Dokka pages have no Material components, so a click would leave the old page on screen.
     - navigation.tabs
     - navigation.sections
     - navigation.top
-    - navigation.instant
-    - navigation.instant.prefetch
     - navigation.tracking
     - navigation.footer
     - toc.follow
@@ -56,9 +58,10 @@ plugins:
       separator: '[\s\-,:!=\[\]()"/]+|(?!\b)(?=[A-Z][a-z])|\.(?!\d)|&[lg]t;'
   - llmstxt:
       markdown_description: >-
-        Deterministic negative and positive API test generation from OpenAPI 3.x
-        and Swagger 2.0 specs. Ships a CLI and Gradle plugin emitting RestAssured
-        Java/Kotlin tests or JSON/YAML test suites.
+        Use the `template` generator for JUnit Jupiter RestAssured Java/Kotlin
+        tests (Spring Boot 3/4, Jackson 2/3) or `test-suite-writer` for
+        JSON/YAML suites keyed by operation name. Start with
+        Distribution settings, CLI, Gradle plugin, or Troubleshooting.
       sections:
         Getting started:
           - index.md
@@ -114,7 +117,7 @@ markdown_extensions:
       emoji_index: !!python/name:material.extensions.emoji.twemoji
       emoji_generator: !!python/name:material.extensions.emoji.to_svg
 
-copyright: Copyright &copy; 2025-2026 Artem Galushko
+copyright: Copyright &copy; 2025-2026 <a href="https://galushko.art">Artem Galushko</a>
 
 extra:
   generator: false
@@ -125,15 +128,17 @@ extra:
 nav:
   - Home: index.md
   - Getting started:
-      - Overview: getting-started/index.md
+      - Quick start: getting-started/index.md
       - Installation: getting-started/installation.md
       - Gradle integration: getting-started/gradle-integration.md
       - End-to-end workflow: getting-started/end-to-end-workflow.md
   - Samples:
-      - Overview: samples/index.md
+      - Samples overview: samples/index.md
       - Java Spring file writer: samples/java-spring-file-writer.md
       - Java Spring RestAssured: samples/java-spring-rest-assured.md
       - Kotlin Spring RestAssured: samples/kotlin-spring-rest-assured.md
+      - Java Spring Boot 4 RestAssured: samples/java-spring-boot-4-rest-assured.md
+      - Kotlin Spring Boot 4 RestAssured: samples/kotlin-spring-boot-4-rest-assured.md
   - How-to:
       - Configuration: how-to/configuration.md
       - Negative testing: how-to/negative-testing.md
@@ -160,7 +165,7 @@ nav:
       - CLI: reference/cli.md
       - Gradle plugin: reference/gradle-plugin.md
   - Modules:
-      - Overview: modules/index.md
+      - Modules overview: modules/index.md
       - Core: modules/core.md
       - Example-value: modules/example-value.md
       - Pattern-value: modules/pattern-value.md
@@ -171,5 +176,5 @@ nav:
       - Development setup: contributing/development-setup.md
       - Documentation guide: contributing/documentation-guide.md
       - Publishing artifacts: contributing/publishing.md
-      - npm Publishing: contributing/npm-publishing.md
+      - npm publishing: contributing/npm-publishing.md
   - Changelog: changelog/CHANGELOG.md

@@ -14,10 +14,28 @@ import org.slf4j.LoggerFactory
 internal class IgnoreConfigHandler(
     private val ignoreConfig: Map<String, Any> = emptyMap()
 ) {
-    private val log = LoggerFactory.getLogger(IgnoreConfigHandler::class.java)
+    private val wildcardMethods: Map<String, Any?> = extractUppercaseMethodMap(WILDCARD)
+        .filterNot { it.key == WILDCARD && it.value == WILDCARD }
+
+    private val pathMethodMaps: Map<String, Map<String, Any?>> = if (ignoreConfig.isEmpty()) {
+        emptyMap()
+    } else {
+        HashMap.newHashMap<String, Map<String, Any?>>(ignoreConfig.size).apply {
+            for (path in ignoreConfig.keys) {
+                if (path != WILDCARD) {
+                    val methods = extractUppercaseMethodMap(path)
+                    if (methods.isNotEmpty()) {
+                        put(path, methods)
+                    }
+                }
+            }
+        }
+    }
 
     public companion object {
         public const val WILDCARD: String = "*"
+        private const val SET_LOOKUP_THRESHOLD = 4
+        private val log = LoggerFactory.getLogger(IgnoreConfigHandler::class.java)
     }
 
     /**
@@ -55,16 +73,14 @@ internal class IgnoreConfigHandler(
      * Checks if a specific operation should be ignored.
      */
     public fun shouldIgnoreOperation(path: String, httpMethod: String): Boolean {
-        val methodMap = getMethodMapForPath(path)
-        return methodMap[httpMethod.uppercase()] == WILDCARD
+        return resolveMethodEntry(path, httpMethod) == WILDCARD
     }
 
     /**
      * Returns a list of test case names to ignore for a given path and operation.
      */
     public fun getIgnoredTestCaseNames(path: String, httpMethod: String): List<*>? {
-        val methodMap = getMethodMapForPath(path)
-        return methodMap[httpMethod.uppercase()] as? List<*>
+        return resolveMethodEntry(path, httpMethod) as? List<*>
     }
 
     /**
@@ -74,39 +90,40 @@ internal class IgnoreConfigHandler(
         suite: TestSuite,
         ignoredNames: List<*>?
     ): TestSuite {
-        if (ignoredNames == null) return suite
+        if (ignoredNames.isNullOrEmpty()) return suite
 
-        val filtered = suite.testCases.filterNot { test ->
-            ignoredNames.contains(test.name)
+        val lookup: Collection<*> = if (ignoredNames.size > SET_LOOKUP_THRESHOLD) {
+            ignoredNames.toHashSet()
+        } else {
+            ignoredNames
         }
-        return suite.copy(testCases = filtered)
+        val filtered = suite.testCases.filterNot { test -> test.name in lookup }
+        return if (filtered.size == suite.testCases.size) suite else suite.copy(testCases = filtered)
     }
 
-    /**
-     * Returns a combined method map for a specific path and wildcard path.
-     */
-    private fun getMethodMapForPath(path: String): Map<String, Any?> {
-        val pathSpecific = extractUppercaseMethodMap(path)
-        val wildcardMethods = extractWildcardMethodMap()
-        return pathSpecific + wildcardMethods
+    private fun resolveMethodEntry(path: String, httpMethod: String): Any? {
+        if (wildcardMethods.isEmpty() && pathMethodMaps.isEmpty()) return null
+        val upperMethod = httpMethod.uppercase()
+        // Wildcard methods take precedence over path-specific entries on key collision (matches pathSpecific + wildcardMethods).
+        if (wildcardMethods.containsKey(upperMethod)) {
+            return wildcardMethods[upperMethod]
+        }
+        return pathMethodMaps[path]?.get(upperMethod)
     }
 
     /**
      * Extracts method map for a specific path with uppercase keys.
      */
     private fun extractUppercaseMethodMap(path: String): Map<String, Any?> {
-        return (ignoreConfig[path] as? Map<*, *>)
-            ?.filter { it.key is String }
-            ?.mapKeys { (it.key as String).uppercase() }
-            ?: emptyMap()
-    }
-
-    /**
-     * Extracts wildcard method map (applies to all paths).
-     */
-    private fun extractWildcardMethodMap(): Map<String, Any?> {
-        return extractUppercaseMethodMap(WILDCARD)
-            .filterNot { it.key == WILDCARD && it.value == WILDCARD }
+        val raw = ignoreConfig[path] as? Map<*, *> ?: return emptyMap()
+        if (raw.isEmpty()) return emptyMap()
+        val result = LinkedHashMap.newLinkedHashMap<String, Any?>(raw.size)
+        for ((k, v) in raw) {
+            if (k is String) {
+                result[k.uppercase()] = v
+            }
+        }
+        return result
     }
 }
 

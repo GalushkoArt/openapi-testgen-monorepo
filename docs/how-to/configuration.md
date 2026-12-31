@@ -1,18 +1,14 @@
 ---
-description: Configure test generation using YAML config files, CLI flags, and Gradle DSL. Covers operation filtering, ignore rules, security values, and positive testing.
+description: Task guide for configuring YAML files, operation targeting with includeOperations, exclusions with ignoreTestCases, and security credentials across CLI and Gradle.
 ---
 
 # Configuration
 
-Configure test generation using YAML config files, CLI flags, and Gradle DSL.
+Configure generation using a YAML config file, CLI flags, or the Gradle DSL. Overrides from the CLI or Gradle DSL win over YAML values; nested maps deep-merge and lists replace earlier lists. See [Distribution settings](../reference/distribution-settings.md) for every key, default, and validation rule.
 
 ## YAML configuration
 
-You can provide a YAML config file that mirrors execution options (used by both CLI and Gradle plugin).
-
-The config filename is arbitrary; examples use `openapi-testgen.yaml`.
-
-### Example openapi-testgen.yaml
+Create a YAML file (any name works; examples use `openapi-testgen.yaml`):
 
 ```yaml
 specFile: "openapi.yaml"
@@ -34,9 +30,7 @@ alwaysWriteTests: false
 logLevel: "INFO"
 ```
 
-### Using the config
-
-#### Load the config file with the CLI
+Load it from the CLI (flags override YAML values):
 
 ```bash
 openapi-testgen \
@@ -44,7 +38,7 @@ openapi-testgen \
   --spec-file ./src/test/resources/openapi.yaml
 ```
 
-#### Load the config file with the Gradle plugin
+Or from Gradle:
 
 ```kotlin
 openApiTestGenerator {
@@ -52,104 +46,11 @@ openApiTestGenerator {
 }
 ```
 
-### Overrides and merge behavior
-
-- Overrides win over config values.
-- Nested maps are deep-merged; lists/arrays are replaced.
-
-See [Distribution settings](../reference/distribution-settings.md) for defaults and precedence.
-
-### Config schema (overview)
-
-Top-level keys you'll typically use:
-
-- `specFile` (required)
-- `outputDir` (required)
-- `generator` (required): `template` or `test-suite-writer`
-- `generatorOptions` (optional): generator-specific options
-- `testGenerationSettings` (optional): core generation settings (budgets, filters, security values, example generation)
-- `alwaysWriteTests` (optional)
-- `logLevel` (optional)
-
-For the authoritative list of keys, defaults, and precedence rules, see [Distribution settings](../reference/distribution-settings.md).
-
-### Generator options
-
-`generatorOptions` is generator-specific.
-
-See [Generators](generators.md) for generator-specific keys and behavior.
-
-### Common next steps
-
-- Target a subset of endpoints: [Include operations](#include-operations)
-- Provide credentials for auth schemes: [Security values](#security-values)
-- Exclude noisy endpoints/cases: [Ignore rules](#ignore-rules)
-- Add the valid (2xx) baseline case: [Positive testing](#positive-testing)
-
----
-
 ## Include operations
 
-Use `includeOperations` to generate tests only for selected paths and HTTP methods. This is the recommended approach when you need to target specific API operations.
+Use `includeOperations` to target specific paths and methods before generation runs. Filtering before generation is faster than removing cases after generation with `ignoreTestCases`.
 
-### TL;DR - Target specific path and method
-
-Generate tests for only specific operations:
-
-```bash
-# Generate tests for GET /users/{userId} only
-openapi-testgen \
-  --spec-file ./openapi.yaml \
-  --output-dir ./generated \
-  --generator test-suite-writer \
-  --generator-option format=json \
-  --generator-option outputFileName=test-suites.json \
-  --setting 'includeOperations./users/{userId}[]=GET'
-```
-
-If you don't have the CLI installed yet, see [Installation](../getting-started/installation.md).
-
-### When to use
-
-- Testing a single endpoint during development
-- Generating tests for a subset of operations in a large spec
-- Improving generation time by reducing scope
-
-### Performance benefit
-
-!!! tip "Filtering happens before generation"
-    `includeOperations` filters operations **before** generation. This is typically faster than
-    filtering by test case names via `ignoreTestCases` (which happens after suite generation).
-
-### Include configuration
-
-#### Target operations in the YAML config
-
-```yaml
-# openapi-testgen.yaml
-specFile: "./openapi.yaml"
-outputDir: "./generated"
-generator: "test-suite-writer"
-generatorOptions:
-  format: "json"
-  outputFileName: "test-suites.json"
-
-testGenerationSettings:
-  validSecurityValues:
-    ApiKeyAuth: "test-api-key-123"
-  includeOperations:
-    "/users/{userId}": ["GET"]
-```
-
-#### Target operations with CLI settings
-
-Using a config file:
-
-```bash
-openapi-testgen --config-file ./openapi-testgen.yaml
-```
-
-Using `--setting` flags (no config file):
+Full CLI example:
 
 ```bash
 openapi-testgen \
@@ -162,320 +63,71 @@ openapi-testgen \
   --setting 'includeOperations./users/{userId}[]=GET'
 ```
 
-!!! note "CLI list syntax"
-    Use `key[]=value` to append to list values. Each `--setting 'includeOperations./path[]=METHOD'` adds a method to the list for that path.
+Use `--setting 'includeOperations.*[]=GET'` to match `GET` on all paths.
 
-    For the canonical nested-key and list syntax, see [CLI reference - Settings](../reference/cli.md#settings).
+YAML examples:
 
-Wildcard path example:
-
-```bash
-openapi-testgen \
-  --spec-file ./openapi.yaml \
-  --output-dir ./generated \
-  --generator test-suite-writer \
-  --generator-option format=json \
-  --generator-option outputFileName=test-suites.json \
-  --setting 'includeOperations.*[]=GET'
+```yaml
+testGenerationSettings:
+  includeOperations:
+    "/users/{userId}": ["GET", "DELETE"]  # Exact path takes precedence over "*"
+    "/orders": ["POST"]
+    "/health": ["*"]                      # All methods on /health
+    "*": ["OPTIONS"]                      # OPTIONS on all other paths
 ```
 
-#### Target operations in the Gradle DSL
-
-Add `includeOperations` inside the `testGenerationSettings` block (see [Gradle integration](../getting-started/gradle-integration.md) for full plugin setup):
+Gradle DSL delta:
 
 ```kotlin
 openApiTestGenerator {
-    // ... specFile, outputDir, generator, generatorOptions ...
     testGenerationSettings {
-        includeOperations.putAll(
-            mapOf(
-                "/users/{userId}" to listOf("GET")
-            )
-        )
+        includeOperations.put("/users/{userId}", listOf("GET"))
     }
 }
 ```
 
-### Configuration rules (reference)
-
-See [Distribution settings](../reference/distribution-settings.md#include-configuration) for the authoritative semantics: accepted shapes, wildcards, and precedence rules.
-
-### Examples
-
-#### Multiple methods on one path
-
-```yaml
-testGenerationSettings:
-  includeOperations:
-    "/users/{userId}": ["GET", "DELETE"]
-```
-
-#### Multiple paths
-
-```yaml
-testGenerationSettings:
-  includeOperations:
-    "/users/{userId}": ["GET"]
-    "/orders": ["POST"]
-```
-
-#### All methods on a path (wildcard method)
-
-```yaml
-testGenerationSettings:
-  includeOperations:
-    "/users": ["*"]
-```
-
-#### Specific method on all paths (wildcard path)
-
-```yaml
-testGenerationSettings:
-  includeOperations:
-    "*": ["GET"]
-```
-
-#### Combine wildcards with specific entries
-
-```yaml
-testGenerationSettings:
-  includeOperations:
-    "/users/{userId}": ["GET", "DELETE"]  # Specific methods for this path
-    "*": ["OPTIONS"]                       # OPTIONS for all other paths
-```
-
-!!! warning "Exact path takes precedence"
-    When both an exact path and wildcard path are configured, the exact path entry
-    takes precedence. In the example above, `/users/{userId}` will only have GET and DELETE
-    tests generated (not OPTIONS), while all other paths will have OPTIONS tests.
-
-### Expected output
-
-Running the CLI with `includeOperations` set to `"/users/{userId}": ["GET"]` produces output containing only the `getUser` operation.
-
-!!! note "Output excerpt"
-    The snippet below shows selected fields from the generated test cases. Fields like
-    `queryParams`, `cookie`, `securityValues`, `requestBodyMediaType`, `expectedBody`,
-    `responseBodyMediaType`, and `needToComplete` are omitted
-    for brevity. The excerpt is from `samples/java-spring-file-writer/src/test/resources/openapi-test-suites.json`.
-    See [Test-suite-writer](generators.md#test-suite-writer-generator) for full output details.
-
-```json
-{
-  "getUser": {
-    "path": "/users/{userId}",
-    "method": "GET",
-    "operationName": "getUser",
-    "testCases": [
-      {
-        "name": "Invalid Path userId parameter: Invalid Pattern",
-        "method": "GET",
-        "path": "/users/{userId}",
-        "pathParams": {
-          "userId": "AE."
-        },
-        "headers": [
-          {
-            "key": "X-API-Key",
-            "value": "test-api-key-123"
-          }
-        ],
-        "expectedStatusCode": 400,
-        "rule": "art.galushko.openapi.testgen.pattern.support.InvalidPatternSchemaValidationRule"
-      },
-      {
-        "name": "Invalid X-API-Key API key security",
-        "method": "GET",
-        "path": "/users/{userId}",
-        "pathParams": {
-          "userId": "wha_262laxjwhyaz8"
-        },
-        "headers": [
-          {
-            "key": "X-API-Key",
-            "value": "unrealistic_key"
-          }
-        ],
-        "expectedStatusCode": 401,
-        "rule": "art.galushko.openapi.testgen.rules.auth.InvalidSecurityValuesAuthValidationRule"
-      },
-      {
-        "name": "No security values provided",
-        "method": "GET",
-        "path": "/users/{userId}",
-        "pathParams": {
-          "userId": "wha_262laxjwhyaz8"
-        },
-        "headers": [],
-        "expectedStatusCode": 401,
-        "rule": "art.galushko.openapi.testgen.rules.auth.AllSecurityMissedAuthValidationRule"
-      }
-    ]
-  }
-}
-```
-
-Output location: `./generated/test-suites.json` (or the path specified in `outputDir`/`outputFileName`)
-
-### Interaction with ignoreTestCases
-
-When both `includeOperations` and `ignoreTestCases` are configured:
-
-1. `includeOperations` filters first (before generation)
-2. `ignoreTestCases` filters the generated results (after generation)
-
-Example: Generate only GET `/users/{userId}` but skip auth tests:
-
-```yaml
-testGenerationSettings:
-  includeOperations:
-    "/users/{userId}": ["GET"]
-  ignoreTestCases:
-    "/users/{userId}":
-      "GET":
-        - "Invalid X-API-Key API key security"
-        - "No security values provided"
-```
-
-### Verification
-
-After generating, verify that only the targeted operations appear in the output:
+Exact path keys override the `*` wildcard path rather than merging with it. Verify targeted suites with `jq`:
 
 ```bash
-# List operation keys
 jq -c 'keys' ./generated/test-suites.json
-# Expected (targeted): ["getUser"]
-# Expected (all):      ["createOrder","createUser","getUser","listOrders","listUsers"]
-
-# Verify test case names for a specific operation
 jq '.getUser.testCases[].name' ./generated/test-suites.json
 ```
 
-### Programmatic invocation (Kotlin)
-
-Programmatic invocation uses `TestGenerationRunner.withDefaults(...)` with `TestGeneratorOverrides` so you can pass `includeOperations` dynamically.
-The canonical runnable example (including dependency coordinates) lives in [Module: `distribution-bundle`](../modules/distribution-bundle.md#programmatic-invocation-kotlin).
-Use `TestGenerationRunner.builder()` when you need custom modules, extractors, or settings.
-
----
+When both `includeOperations` and `ignoreTestCases` are set, `includeOperations` runs first and `ignoreTestCases` filters the remaining operations and cases.
 
 ## Ignore rules
 
-Filter generated test cases by path, HTTP method, or test case name using the ignore configuration.
+Use `ignoreTestCases` to skip paths, methods, or exact test case names. Path-level and method-level ignores filter before generation; test-case-name ignores filter after suite assembly.
 
-### Configuration location
-
-- YAML: `testGenerationSettings.ignoreTestCases`
-- Gradle: `testGenerationSettings { ignoreTestCases.putAll(...) }`
-- CLI: `--setting ignoreTestCases.<path>.<method>[]=...` or `--setting ignoreTestCases.<path>=*`
-
-### Ignore config structure
-
-The ignore configuration uses a hierarchical pattern:
-
-- Path key → `"*"`: ignore the entire path
-- Path key → method → `"*"`: ignore all tests for a specific HTTP method
-- Path key → method → list of names: ignore specific test cases by name (exact match only)
-
-Notes:
-- Path keys are matched exactly (no globbing). Use `*` as the wildcard path for all paths.
-- Test case names are exact matches (no wildcards or regex).
-- For the authoritative wildcard/merge behavior and warnings, see [Distribution settings](../reference/distribution-settings.md#ignore-configuration).
-
-### Examples
-
-#### Ignore entire path
-
-```yaml
-testGenerationSettings:
-  ignoreTestCases:
-    "/api/internal": "*"
-```
-
-#### Ignore specific method
-
-```yaml
-testGenerationSettings:
-  ignoreTestCases:
-    "/api/users":
-      "DELETE": "*"
-```
-
-#### Ignore specific test cases
-
-```yaml
-testGenerationSettings:
-  ignoreTestCases:
-    "/api/users":
-      "GET":
-        - "Missing required query param: role"
-```
-
-#### Wildcard path for all paths
-
-```yaml
-testGenerationSettings:
-  ignoreTestCases:
-    "*":
-      "OPTIONS": "*"
-```
-
-#### Combine multiple filters
+YAML example:
 
 ```yaml
 testGenerationSettings:
   ignoreTestCases:
     "/health": "*"
-    "/api/admin": "*"
     "*":
       "OPTIONS": "*"
-    "/api/pets/{petId}":
+    "/users":
       "GET":
-        - "Missing required path param: petId"
+        - "Missed Required Query Parameter page"
+    "/users/{userId}":
       "DELETE": "*"
 ```
 
-### Alternative: target by exclusion
-
-If `includeOperations` is not suitable (for example, you need to keep an existing config and only
-exclude a few paths or tests), you can use `ignoreTestCases` to remove everything else.
-
-!!! warning "Performance note"
-    Path-level and method-level ignores can skip work before generation, but ignoring specific test case names happens after suite generation.
-    Prefer `includeOperations` for inclusion-based targeting on large specs.
-
-Notes:
-- Test case name matching is exact only (no wildcards or regex).
-- CLI list values use `[]` when ignoring specific test names (see [CLI reference - Settings](../reference/cli.md#settings)).
-
-Example: keep only GET `/users/{userId}` by ignoring other paths:
-
-```yaml
-testGenerationSettings:
-  ignoreTestCases:
-    "/users": "*"
-    "/orders": "*"
-    # /users/{userId} GET is NOT ignored (tests are generated)
-```
-
-CLI list syntax for specific test case names:
+CLI delta for skipping one test case name:
 
 ```bash
-openapi-testgen \
+openapi-testgen --config-file ./openapi-testgen.yaml \
   --setting 'ignoreTestCases./users/{userId}.GET[]=No security values provided'
 ```
 
-!!! tip "Recommended approach"
-    Use [`includeOperations`](#include-operations) to target specific operations directly.
-
----
+Path keys and test case names match literally without globbing or regex. See [Distribution settings](../reference/distribution-settings.md#ignore-configuration) for wildcard merge semantics and rule-level ignores (`ignoreSchemaValidationRules`, `ignoreAuthValidationRules`).
 
 ## Security values
 
-The generator uses `validSecurityValues` to build a baseline valid case (and to generate auth-related negative cases).
-Keys are security scheme names from `components.securitySchemes` (e.g. `ApiKeyAuth`), not header names.
+`validSecurityValues` supplies valid credentials for the baseline request and for negative auth variations. Keys must match scheme names under `components.securitySchemes` (such as `ApiKeyAuth`), not header names (`X-API-Key`).
 
-### Set security values in the YAML config
+YAML:
 
 ```yaml
 testGenerationSettings:
@@ -483,19 +135,13 @@ testGenerationSettings:
     ApiKeyAuth: "test-api-key-123"
 ```
 
-### Set security values with the CLI
-
-`--setting` keys map directly to `TestGenerationSettings` fields:
+CLI delta:
 
 ```bash
-openapi-testgen \
-  --spec-file ./openapi.yaml \
-  --output-dir ./build/generated \
-  --generator template \
-  --setting validSecurityValues.ApiKeyAuth=test-api-key-123
+--setting validSecurityValues.ApiKeyAuth=test-api-key-123
 ```
 
-### Set security values in the Gradle DSL
+Gradle DSL delta:
 
 ```kotlin
 openApiTestGenerator {
@@ -505,27 +151,14 @@ openApiTestGenerator {
 }
 ```
 
-### OAuth2/OpenID Connect scope metadata
-
-For OAuth2 and OpenID Connect schemes, generated test cases can include structured scope metadata in `securityValues.other.authorizationScopes`.
-
-See [TestCase](../reference/model.md#authorizationscopes) for the canonical schema, examples, and presence rules.
-
----
+For OAuth2 and OpenID Connect scoped fixtures (`<scheme>[<scopes>]`), configure keys in YAML or Gradle (CLI `--setting` parses `[]` and `.` as structural operators). See [Distribution settings](../reference/distribution-settings.md#security) and [Model reference](../reference/model.md#authorizationscopes).
 
 ## Positive testing
 
-By default, the generator produces only negative test cases that validate error handling (4xx responses).
-Setting `includeValidCase: true` adds a single baseline positive test case (named "Test Valid Case",
-expecting the operation's 2xx status) to each generated suite. See
-[Positive testing](positive-testing.md) for how the valid case is built, security and example-value
-prerequisites, generated output, and limitations.
-
----
+Set `testGenerationSettings.includeValidCase` to `true` to add one baseline positive (`2xx`) `Test Valid Case` per operation. See [Positive testing](positive-testing.md).
 
 ## Related docs
 
-- [Budget controls](../concepts/architecture.md#budget-controls) - Tuning budget limits
-- [Distribution settings](../reference/distribution-settings.md) - Default values and precedence
-- [CLI reference](../reference/cli.md) - Flags and nested `--setting` / `--generator-option` syntax
-- [Gradle plugin reference](../reference/gradle-plugin.md) - DSL fields and task wiring
+- [Generators](generators.md)
+- [CLI reference](../reference/cli.md)
+- [Gradle plugin reference](../reference/gradle-plugin.md)

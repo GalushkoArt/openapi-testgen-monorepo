@@ -7,13 +7,10 @@
         </encoder>
     </appender>
 
-    <!-- Root logger level (INFO for production, change to DEBUG for troubleshooting) -->
+    <!-- Default level; the log-level option replaces it. Generator loggers inherit it, so do not pin their level here -->
     <root level="INFO">
         <appender-ref ref="CONSOLE" />
     </root>
-
-    <!-- Set specific package log levels -->
-    <logger name="art.galushko.openapi.testgen" level="INFO" />
 
     <!-- Reduce verbosity of third-party libraries -->
     <logger name="io.swagger.parser" level="WARN" />

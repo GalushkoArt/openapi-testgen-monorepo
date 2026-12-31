@@ -2,7 +2,7 @@ import org.gradle.kotlin.dsl.create
 
 plugins {
     id("io.gitlab.arturbosch.detekt")
-    id("com.github.ben-manes.versions")
+    id("io.github.ben-manes.versions")
     id("com.autonomousapps.dependency-analysis")
     id("org.jetbrains.kotlinx.kover")
     id("org.jetbrains.kotlinx.binary-compatibility-validator")
@@ -57,6 +57,14 @@ afterEvaluate {
             }
         }
     }
+    // Attach koverXmlReport only to test tasks that actually produce coverage (CI uploads XML),
+    // skipping disabled tasks (smoke/functional tests) and avoiding costly HTML generation on every test run.
+    val disabledKoverTasks = testgenQuality.koverDisabledForTestTasks.get().toSet()
+    tasks.withType<Test>().configureEach {
+        if (name !in disabledKoverTasks) {
+            finalizedBy("koverXmlReport")
+        }
+    }
 }
 
 // Binary compatibility validator - single-module defaults
@@ -67,7 +75,6 @@ apiValidation {
 // Test task configuration
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
-    finalizedBy("koverXmlReport", "koverHtmlReport")
 }
 
 // Jackson must stay on the 2.x line (swagger modules do not fully support Jackson 3) and all

@@ -24,11 +24,22 @@ internal class TestCaseBudgetValidator(
      * @throws BudgetExceededException if the number of test cases exceeds the limit
      */
     fun validate(testCases: List<TestCase>, operationContext: ErrorContext.Operation) {
-        if (testCases.size > maxTestCasesPerOperation) {
+        validateCount(testCases.size, operationContext)
+    }
+
+    /**
+     * Validates that the given test case count does not exceed the budget.
+     *
+     * @param count total number of test cases
+     * @param operationContext the error context for the current operation
+     * @throws BudgetExceededException if [count] exceeds the limit
+     */
+    fun validateCount(count: Int, operationContext: ErrorContext.Operation) {
+        if (count > maxTestCasesPerOperation) {
             throw BudgetExceededException(
                 budgetType = BudgetExceededException.BudgetType.TEST_CASES_PER_OPERATION,
                 context = operationContext,
-                used = testCases.size,
+                used = count,
                 limit = maxTestCasesPerOperation,
             )
         }

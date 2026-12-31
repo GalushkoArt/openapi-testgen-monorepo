@@ -1,246 +1,187 @@
 ---
-description: Release history documenting notable changes, new features, breaking changes, and fixes for each version following Semantic Versioning.
+description: Release history of OpenAPI Test Generator covering breaking changes, new features, behavioral changes, bug fixes, and consumer dependency updates.
 ---
 
 # Changelog
 
-All notable changes to this project will be documented in this file.
+All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## 0.13.0
 
-## 0.12.0
+Generated tests assert HTTP status codes only by default. This release also adds Spring Boot 4 and Jackson 3 template support, strict configuration validation, and temporal/binary example normalization.
+
+### Breaking changes
+
+- **Generated tests assert HTTP status codes only by default.** Built-in RestAssured templates render `expectedBody` as a comment instead of comparing JSON bodies. Set `testGenerationSettings.responseAssertion` to `EXACT` (`responseAssertion.set(ResponseAssertion.EXACT)` in Gradle) to restore exact body assertions. `TestCase` adds `expectedBodyKind` (`EXAMPLE` by default, `ASSERTION` under `EXACT`). Custom Mustache templates receive `expectedResponseBody` only under `EXACT`; under `STATUS` the example arrives as a comment in `notes`.
+- **`alwaysWriteTests` no longer turns errored runs into successes.** Artifacts are still written when enabled, but the CLI exits with code `1` and the Gradle task fails while errors exist. Programmatic callers can inspect `TestGenerationResult.Failure.testsWritten`.
+- **Configuration blocks reject unknown keys and invalid enum values.** Unknown keys now fail generation in the YAML config root, `testGenerationSettings` (after module extractors claim their keys), `exampleValues`, `parserSettings`, and built-in `generatorOptions` (`templateVariables` stays free-form except for the validated `springBootVersion`, `jacksonVersion`, and `springBootTest`). Invalid `writeMode`, `outputMode`, or `format` values and duplicate module settings keys also fail fast, and `preventOverwriteSuites` and `preventOverwriteCases` accept only Booleans (the string `yes` used to select the default silently). Built-in `generatorOptions` that expect a string reject other values (`Invalid 'templateSet' option: '1'. Expected string.`); Gradle accepts Groovy strings such as `"${name}.java"`, also inside `testGenerationSettings` maps such as `includeOperations`. The writer's `indent` accepts only spaces and tabs, because `indent=2` wrote invalid JSON, and `protectedTestCaseFields` rejects non-string entries instead of ignoring them. Unknown keys in `patternGeneration` and `overrideBasicTestData` continue to log warnings.
+- **Request-body and colliding case names changed.** Operations with multiple supported request-body media types now include the media type in case names (`Incorrect Request Body (application/xml): ...`). Duplicate requests are removed per operation on full request plus expectation identity, and remaining display-name collisions get `#2` suffixes. Update exact-match `ignoreTestCases` entries and review name-keyed `MERGE` suites.
+- **JVM binary compatibility changed for library consumers.** Data-class constructors and `copy` signatures changed (with new `componentN` accessors added) on `TestCase` (`model`), `TestGenerationSettings` (`core`), `ExampleValueSettings` and `SchemaExampleValueGeneratorOptions` (`example-value`), and `TestGenerationResult.Failure` (`distribution-bundle`). `ValidCaseBuilder` (`core`) has a new optional last constructor parameter, `schemaMerger`, and `PlainStringValueProvider` (`example-value`) changed its default synthetic constructor. `getSubsetsOfValues` (`core`) rejects more than 16 elements, so an operation whose security requirement combines more than 16 schemes reports an error. Recompile pre-compiled JVM consumers against 0.13.0. Kotlin source callers using named arguments or the original five positional parameters of `SchemaExampleValueGeneratorOptions` remain source-compatible.
 
 ### Added
 
-- **New schema validation rules**: `Null For Required Property` (objects with a required, non-nullable property set to `null`; skips `nullable: true`/3.1 `"null"` types — also when declared by a `oneOf`/`anyOf`/`allOf` branch, resolved through `$ref` — and composes through nested objects and arrays), `Unexpected Additional Property` (injects an undeclared property when `additionalProperties: false`), and `Wrong Int64 Format` (out-of-64-bit-range value for `format: int64`). New `overrideBasicTestData` keys: `outOfInt64RangeValue`, `unexpectedAdditionalPropertyValue`
-- Snapshot tests support `UPDATE_SNAPSHOTS=true` to regenerate golden files (`core` and `cli`)
-- **Swagger 2.0 input support**: CLI, Gradle plugin, fat JAR, native binary, and core generation now accept Swagger 2.0 YAML or JSON specs by normalizing them to the existing OpenAPI 3 model pipeline
-- **example-value Java-friendly API**: `ResponseExampleExtractor` accepts a SAM-convertible `ResponseBodyGenerator` so consumers can plug their own fallback body generator while keeping the library's explicit-example precedence; `SchemaTypeHelpers.resolveSchemaRef` (null-tolerant `$ref` resolver) and `SchemaMerger.mergeWithSubSchemas(input, openAPI)` remove `$ref`-resolution boilerplate; `SchemaExampleValueGeneratorOptions` gains `with*` methods; `ExampleValueSettings.defaults()` and a `@JvmOverloads` sweep (generator, factory, merger) make the module usable from Java without positional-argument ceremony. Java interop is pinned by a dedicated Java test suite
-- **Documentation rework**: new how-to guides for positive testing and FAQ, module deep-dive pages
-  for `generator-template` and `pattern-support`, symptom-indexed troubleshooting (headings quote
-  exact error messages), a "choose your path" decision table in getting started, and intent-based
-  snippet headings; `cli/` and `plugin/` READMEs became compact landing pages linking to the
-  canonical site reference; the docs site now serves `llms.txt` (mkdocs-llmstxt); `context7.json`
-  gained project metadata and agent-facing usage rules; `AGENTS.md` is now the canonical
-  tool-neutral agent guide imported by `CLAUDE.md`
-- **Version compatibility checks**:
-    - `checkJacksonCompatibility` runs in every module's `check`: it fails when a Jackson 3 artifact (`tools.jackson*`, not fully supported by the swagger modules) appears on a runtime classpath, or when any resolved `com.fasterxml.jackson*` module drifts from the version-catalog pins (e.g. a swagger bump dragging in a newer Jackson transitively)
-    - Consumer compatibility matrix (`scripts/compat-check.sh`, i.e. `publishAllToMavenLocal` + `:plugin:compatibilityTest`): consumes the published plugin from Maven Local in real consumer projects across Gradle 8.5 / 8.14.5 / 9.6.1 and with consumer-controlled Jackson versions (an older Jackson requested on the buildscript classpath, and Jackson forced down to swagger-parser's own build version 2.21.1). Runs in CI (`Consumer Compatibility` job), in the release-candidate build, and in `scripts/release-preflight.sh`
-    - Root `publishAllToMavenLocal` aggregate task
+- **`expectedBodyKind` in `test-suite-writer` files.** The file shapes of 0.12.0 stay as they are. Cases whose `expectedBody` must be compared (`responseAssertion: EXACT`) carry `"expectedBodyKind": "ASSERTION"`; without the field the body is an example, so runners should stop comparing it. Default output has no new fields. With `EXACT`, strict readers pinned to the 0.12 `model` must upgrade it or ignore unknown fields. The file format has no version number and grows only by optional fields; see [Test suite files](https://docs.galushko.art/openapi-test-generator/reference/model/#test-suite-files). Default `MERGE` (`preventOverwriteCases=true`) keeps old cases, so upgrade into a fresh output directory, or back up and reconcile manual edits.
+- **Spring Boot 4 and Jackson 3 template support.** Built-in `restassured-java` and `restassured-kotlin` templates accept `templateVariables.springBootVersion` (`3` or `4`) and `templateVariables.jacksonVersion` (`2` or `3`) to emit Jackson 3 (`tools.jackson.databind.json.JsonMapper`, `JacksonException`, `asString()`) while working on both JUnit 5 and JUnit 6. `springBootTest` now accepts explicit booleans (`true` or `false`). Added runnable Spring Boot 4 Java and Kotlin samples.
+- **Cookie rendering in built-in templates.** `restassured-java` and `restassured-kotlin` now emit `requestSpec.cookie(...)` for cookie parameters and cookie auth schemes.
+- **Disabled tests for unsupported structured request bodies.** Built-in templates emit `@Disabled("...")` with the reason when a structured non-JSON request body cannot be rendered faithfully, keep scalar non-JSON bodies enabled, and log disabled counts.
+- **`responseAssertion` setting.** Added `testGenerationSettings.responseAssertion` (`STATUS` or `EXACT`) to YAML, CLI `--setting`, and the Gradle `testGenerationSettings { }` DSL.
+- **`ExampleValueNormalizer` public API.** Added in `example-value` for deterministic, timezone-safe normalization of Swagger/Jackson temporal types, `UUID`, `URI`/`URL`, `ByteArray`, and `JsonNode` examples.
+- **Payload bounds and public generator options.** `SchemaExampleValueGenerator.options` is now public. Added `includeReadOnly`, `maxStringLength` (`10000`), and `maxArrayItems` (`1000`) with `with*` methods on `SchemaExampleValueGeneratorOptions`, plus `exampleValues.maxStringLength` and `exampleValues.maxArrayItems` in configuration.
+- **Schema and security helpers for library consumers.** Added `NumericConstraints` (created with `NumericConstraints.of(schema)`), `SchemaMerger.withoutUnionBranches`, and `SchemaTypeHelpers.isReadOnly`/`isWriteOnly` (`example-value`), plus `SecurityValueProvider.scopedKey` and `hasScopedCredential` (`core`).
+- **JVM launcher options override.** Both the npm CLI wrapper and GitHub Release JVM launchers default to `-XX:+IgnoreUnrecognizedVMOptions -XX:TieredStopAtLevel=1` for faster startup and honor `OPENAPI_TESTGEN_JVM_OPTS`.
 
 ### Changed
 
-- Parser failures now report the detected OpenAPI/Swagger version where possible; Swagger versions other than 2.0 fail with an explicit unsupported-version message
-- CLI native-image metadata now covers the Swagger 2.0 conversion path: the concrete OpenAPI schema subclasses instantiated by the converter, the v1 model/property classes it serializes reflectively (`io.swagger.models.*`), and the v1 parser's service registration; the native smoke fixture exercises body parameters, `definitions` composition (`allOf`/`$ref`), formData, and `securityDefinitions`
-- Swagger 2.0 parsing honors the configured SnakeYAML parser limits (`ParserSettings`): the limits are applied to the v1 parser used by the conversion path, and version detection reads the spec through swagger-parser's own deserializer, so a large spec parsed with raised limits is routed to the Swagger 2.0 pipeline instead of failing as an unknown version
-- Generated artifacts are now written atomically (temp file + atomic move) via the new `AtomicFileWriter` in core; write failures now fail the generation run instead of being logged and swallowed (applies to both the template generator and the test-suite writer)
-- Root `./gradlew check` (and `build`) now aggregates every included build's `check`, so CI, release scripts, and contributors all run the same single entry point
-- Config-file loading and log-level validation are now shared between the CLI and the Gradle plugin via `TestGenerationExecution` and `LogLevelResolver` in distribution-bundle; invalid levels are rejected before generation and the CLI error message reads "Invalid log level ..." instead of "Invalid --log-level ..."
-- **BREAKING (Gradle plugin)**: `OpenApiTestGeneratorTask.configFile` is now a `RegularFileProperty` (was `Property<String>`). The `openApiTestGenerator { configFile.set("...") }` extension DSL is unchanged; only directly registered tasks must now pass a file, e.g. `configFile.set(layout.projectDirectory.file("config.yaml"))`
-- The Gradle plugin is configuration-cache compatible: task wiring is lazy (no `afterEvaluate`), extension-to-task copying is explicit instead of reflection-based, and the task no longer touches `Task.project` at execution time; the monorepo build now runs with `org.gradle.configuration-cache=true`
-- The Gradle plugin content-tracks local spec files declared in either the DSL or YAML config, so editing the spec re-triggers generation instead of reporting UP-TO-DATE
-- Kotlin test-source wiring now honors `manualOnly` (previously the generation task was always attached for Kotlin projects)
-- Test tasks now receive the AspectJ weaver (for `@Step`/allure-assertj) through a configuration-cache-safe argument provider in build-logic instead of allure-gradle's built-in one, which fails task validation under the configuration cache (aspectjweaver 1.9.25.1)
-- `ResponseExampleExtractor` now returns the negotiated media type (with a `null` body) when a response declares content but no example can be extracted, instead of dropping both; `mediaType != null && body == null` means "content declared, nothing extractable"
-- **BREAKING (example-value)**: `SchemaExampleValueGeneratorOptions.REQUEST_DEFAULTS`/`RESPONSE_DEFAULTS` are now static fields (`@JvmField`) instead of companion getters. Kotlin sources compile unchanged; Java sources that called `Companion.getREQUEST_DEFAULTS()`/`getRESPONSE_DEFAULTS()` must switch to the static fields, and binaries compiled against 0.11.0 need a recompile
-- **Gradle 9.6.1** (wrapper, was 8.13): required by current plugin releases, which ship Kotlin 2.2+ metadata that Gradle 8.x's embedded Kotlin cannot read
-- **Dependency updates** (verified by the full aggregate `check` plus the new consumer compatibility matrix):
-    - Kotlin 2.2.10 → 2.3.21 (2.4.0 is out but dependency-analysis' kotlin-metadata-jvm reads metadata ≤ 2.3)
-    - Jackson 2.19.4 → 2.22.1, deliberately staying on the 2.x line: Jackson 3 moved to the `tools.jackson` group and is not fully supported by swagger-core/swagger-parser; jackson-annotations follows its new patchless scheme (2.22)
-    - swagger-core 2.2.41 → 2.2.52; swagger-parser 2.1.36 → 2.1.42 (pinned: 2.1.43+ silently breaks local `$defs` refs inside OAS 3.1 schemas that declare `$id` — generated negative test cases vanish; caught by the cli golden suites, see swagger-parser#2338/#2331)
-    - JUnit 5.14.4 (JUnit 6 deferred), AssertJ 3.27.7, Allure java 2.35.3 / generator 2.44.0 / Gradle plugin 4.1.0, aspectjweaver 1.9.25.1, SLF4J 2.0.18, Logback 1.5.38, Dokka 2.2.0, Kover 0.9.8, dependency-analysis 3.9.0, vanniktech maven-publish 0.37.0 (new `publishToMavenCentral()` API), GraalVM buildtools 1.1.4, shadow 9.5.1, plugin-publish 1.3.1, ben-manes versions 0.54.0
-    - Samples: Spring Boot 3.5.16, openapi-generator 7.23.0, rest-assured 5.5.7, Kotlin 2.2.21; the sample `GlobalExceptionHandler`s now also handle `HandlerMethodValidationException` (Spring 6.2 routes handler parameter validation through it)
-- `OpenApiTestGeneratorTask` declares itself `@DisableCachingByDefault` (Gradle 9's `validatePlugins` requires an explicit cacheability statement; the task stays non-cacheable because the default test-suite-writer `MERGE` mode and the template generator's `SKIP_IF_EXISTS` mode read the existing output directory, so a build-cache restore would replace user-preserved edits instead of merging them). `generatorOptions` is typed `MapProperty<String, Any>` instead of `MapProperty<String, Any?>` (Gradle 9 nullability bounds; null values were never accepted at runtime)
-- Publication signing is skipped when no `signingInMemoryKey` property is configured, so `publishAllToMavenLocal` works without GPG keys; CI releases still sign
-- Gradle plugin `logLevel` extension property now carries a `@Deprecated` annotation (the deprecation itself was announced in 0.12.0), so IDEs warn at the declaration site
+- **Pattern generation migrated from `regexp-gen` to [`deregex`](https://github.com/GalushkoArt/deregex).** Generated valid and invalid pattern values now use deterministic shortlex order and support Unicode properties (`\p{...}`), word boundaries (`\b`/`\B`), top-level pinned lookarounds, inline flags, and lengths above `10000` UTF-16 code units. `Invalid Pattern` skips witnesses unsafe for HTTP headers, cookies (RFC 6265 `cookie-octet`), and full request paths. Among the possible invalid values it prefers one that headers, cookies, and paths all carry unchanged, so fewer parameters lose the case. An unanchored pattern with a wide repeat, such as `[a-z0-9][-.a-z0-9]{1,61}[a-z0-9]`, can exceed the work limit of the library; it then loses the `Invalid Pattern` case, and a warning names it. Unanchored patterns whose own match is shorter than `minLength` (`^https?://` with `minLength: 10`) are padded to a matching value instead of falling back to a string that does not match.
+- **Multi-branch `oneOf` and `anyOf` constraints are skipped.** Constraints declared only inside multi-branch `oneOf` or `anyOf` log `Not generated: unsupported composition` instead of emitting false 4xx cases. Whole-schema and merged `allOf` constraints still mutate normally, and object cases keep the properties of a valid branch, so a missing branch property no longer hides the mutation.
+- **Auth rules rebuild each requirement from a credential-free baseline.** `A AND B` keeps B valid while mutating A, cases still authorized by another OR alternative are dropped, and `security: [{}]` emits no auth cases. OAuth2/OpenID `validSecurityValues` entries are used in valid cases, and `Insufficient Scopes` / `Incorrect Scopes` emit only when matching scoped fixtures (`<scheme>[<scopes>]`, `<scheme>[]`, `<scheme>[some_invalid_scope]`) are configured.
+- **Schema-derived requests omit `readOnly` properties.** `readOnly` properties are skipped in request examples (even when `required`) and by `Missed Required Object Properties`, `Null For Required Property`, and `Object Property` rules. Response examples keep them. `readOnly` and `writeOnly` count when declared on the property, behind its `$ref`, or by an `allOf` conjunct.
+- **Numeric baselines and `MultipleOf Breaking` use feasible bounds.** `maximum`-only and fractional continuous number ranges work, infeasible constraints fail fast, and `MultipleOf Breaking` picks an in-bounds non-multiple, also from ranges narrower than half a step, or skips when none exists. `Out Of Minimum Boundary Number` and `Out Of Maximum Boundary Number` use the closest outside value that keeps the type and `multipleOf` (`3` for `minimum: 5` with `multipleOf: 3`).
+- **Default invalid email is `invalid.email.example.com`.** Validators such as Hibernate Validator accept the old default `invalid.email@example`. Set `overrideBasicTestData.invalidEmailValue` to keep it.
+- **Bounded payload generation.** String baselines start at `minLength` instead of `maxLength`. Baselines exceeding `exampleValues.maxStringLength` or `maxArrayItems` fail as unrepresentable; boundary cases above those limits skip and log instead of allocating oversized payloads. Explicit examples and `enum`, `const`, `uuid`, `email`, and date values are never cut to `maxStringLength`.
+- **Operation-level error boundary for case budgets.** Exceeding `maxTestCasesPerOperation` records a structured `GenerationError` for that operation and continues remaining operations per `errorMode` instead of aborting the run.
+- **Schema merging and rule fixes.** `SchemaMerger` preserves parent scalar keywords and `additionalProperties` schemas without Jackson serialization round-trips and enforces `CombinationBudget` before Cartesian products. `ArrayItemSchemaValidationRule` evaluates flattened item schemas, so arrays with composed items get more cases and use more of `maxSchemaCombinations`, and `Null For Required Property` treats `allOf` as nullable only when every conjunct that constrains the type is nullable. `uniqueItems` baselines step over generated values that repeat an explicit item example, and `Above Max Items Array` keeps the items of such arrays unique when the generator finds enough distinct values.
+- **Valid examples satisfy more constraints.** Objects get optional properties until they reach `minProperties`. `const` wins over other keywords, and `example` or `const` written in an `allOf` conjunct is used. Required array query parameters send one item, because an empty array sends no parameter at all, unless the schema declares `maxItems: 0` or an empty value.
+- **Option values and log levels.** `writeMode` of the `template` generator ignores case, as in `test-suite-writer`. A pattern that every string matches, such as `.*`, is logged by `Invalid Pattern` as INFO instead of ERROR.
+- **Faster parsing, generation, and suite writing.** Reduced repeated spec parsing, response extraction, regex compilation, and suite I/O across CLI, Gradle, and core runs.
 
 ### Deprecated
 
-- Gradle plugin `logLevel` property: inside the Gradle daemon SLF4J is bound to Gradle's own backend, so the property has no effect; use `--info`/`--debug` instead. The value is still validated and invalid levels fail the task
+- **Gradle task `logLevel` property.** Marked `@Deprecated` like the property of the extension: it has no effect inside Gradle. Use `--info` or `--debug` instead.
 
 ### Fixed
 
-- **Template-generated code now compiles when values contain `/` or `$`**: the string-literal escaper emitted the JSON-only `\/` escape (illegal in Java/Kotlin source) and left `$` unescaped (triggering Kotlin string-template interpolation). `/` is now left as-is, `$` and form feed are emitted as unicode escapes (`\u0024`, `\u000c`) valid in both languages
-- Gradle plugin: a `generator` declared only in the YAML config file was shadowed by the extension's empty-string default and generation failed with `Unknown generator: ''`; the empty default is now treated as unset, so the config-file value applies
-- Gradle plugin: config-file-only builds no longer fail while resolving the absent DSL `specFile`; the config-resolved local spec is now content-tracked for up-to-date checks
-- Documentation dependency installation is configuration-cache safe, so release-candidate and docs deployment builds run with the repository's default cache settings
-- The file-writer sample's secondary YAML output now lives under `build/`, avoiding a Gradle implicit-dependency error caused by declaring the project source tree as generated output
-- CLI `--log-level` help text now lists all accepted levels — `ALL` and `OFF` were missing from the description although both were already accepted
+- **Temporal and `JsonNode` normalization (Issue #27).** Parsed temporal, `UUID`, `ByteArray`, and `JsonNode` examples normalize cleanly at the extraction boundary without Jackson serialization failures or epoch-millis corruption.
+- **Query arrays, null-only schemas, and debug redaction.** `ArrayNode` query parameters render as repeated query parameters, null-only schemas are rejected, and `validSecurityValues` values are redacted in debug logs.
+- **OpenAPI 3.1 types and bounds.** Composed properties without their own `type` (such as `anyOf: [{type: string}, {type: "null"}]`) use the types of their branches instead of becoming `{}`. Numeric `exclusiveMinimum` and `exclusiveMaximum` produce boundary cases, and `Null For Required Property` skips untyped properties and enums that list `null`.
+- **Operations that share a name.** Operations with a repeated `operationId`, or one equal to the method and path of an unnamed operation, no longer overwrite each other's suite or test class. Each of them is named after its method and path instead (`get /users`, or `get /users #2` when that name is taken), whatever their order, and a warning names them. An empty `operationId` counts as missing; until now such an operation got no suite. Files written under the shared name are not migrated: save your edits before regenerating, and delete the old files afterwards.
+- **Runs without test cases.** `testsWritten` of `TestGenerationResult.Success` and `Failure`, and the messages, no longer claim that artifacts were written when no operation produced test cases.
+- **CLI `--log-level`.** The level now also applies to the generator's own logs, which always stayed at `INFO`.
+- **OpenAPI 3.0 binary format provenance.** `format: byte` and `format: binary` string schemas preserve raw string values without double-Base64 encoding, including across composed schemas.
+- **Generated Java and Kotlin escaping.** Built-in templates escape `$` (`\u0024`), string literals, `@Disabled` reasons, and multiline response comments (including JLS §3.3 backslash-`u` escapes). Java bodies and parameter values over 64 KB are chunked via `StringBuilder`.
+- **Generated identifiers and custom HTTP methods.** Templates render `TRACE` and custom HTTP methods via `requestSpec.request(...)`, sanitize class and method identifiers and imported-type collisions, and fail before writing the first file when two operations lead to the same output file, also when `outputFileNamePattern` has no `{{className}}`.
+- **`TestSuiteWriter` `MERGE` preservation.** Decimal values keep every digit, YAML files larger than 3 MiB merge without hitting SnakeYAML's 3 MiB limit, and in `MULTIPLE_FILES` mode a suite stays in the file that already holds it, even if that file was renamed. A `fileNamePrefix` with folders (`suites/`) finds its existing files instead of replacing them.
+- **`TestSuiteWriter` `MERGE` validation.** `MERGE` no longer starts from scratch when it cannot read an existing file. It aborts without overwriting on corrupt files, unknown fields or enum values, duplicate keys, trailing tokens, YAML aliases, status codes that are not integers (including quoted ones such as `"202"`), and `null` suites or test cases. In `MULTIPLE_FILES` mode it also aborts on matching files that are not a single test suite, on a repeated `operationName`, and when the file of a new suite already holds another suite. A warning names a suite whose operation now has another method or path, because its kept cases still call the former one.
+- **CLI fat JAR and GraalVM native parity.** Preserves merged `META-INF/services/**` registrations in `shadowJar` (Shadow 9.5+) and adds Swagger v1/v3 and Jackson native reflection metadata for identical JVM and native output.
+- **Numeric and Gradle 8.x edge cases.** Fixed 64-bit integer range handling, `multipleOf` LCM merging, single-character string alphabets, deep shared-schema null checks, and Gradle `8.5` and `8.14.9` runtime compatibility.
 
-### Documentation
+### Dependencies
 
-- Added a supported-specifications reference with Swagger 2.0 normalization behavior and known multipart/file-upload limits
-- The changelog now lives at the repository root (`CHANGELOG.md`); docs builds copy it into the site
-- Contributor entry points added at the root: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, GitHub issue/PR templates
-- README gained CI and coverage badges
+- Kotlin `2.3.21` to `2.4.21` (`apiVersion` and `languageVersion` remain `2.2` with `coreLibrariesVersion` pinned to `2.2.21` for Kotlin 2.2/2.3 and Gradle `8.5` to `9.9.4` consumer compatibility).
+- Jackson `2.22.1` to `2.23.1` (`jackson-annotations` `2.23`, includes CVE-2026-150521 fix; stays on Jackson 2.x).
+- `swagger-models` `2.2.52` to `2.2.56`; `swagger-parser` remains pinned at `2.1.42` (2.1.43+ breaks OAS 3.1 `$defs` + `$id`, swagger-parser#2331).
+- `swagger-parser-v1` and `swagger-compat-spec-parser` `1.0.76` to `1.0.77`, and `io.swagger:swagger-core` to `1.6.17` (`core` declares `swagger-compat-spec-parser:1.0.77` and `swagger-core:1.6.17` as `runtimeOnly` so Gradle and Maven consumers receive the swagger-parser#2416 fix removing `java-json-tools`/`rhino` and Guava `33.8.0-android` fixing CVE-2026-102554).
+- `org.cornutum.regexp:regexp-gen` `3.0.0` replaced with `art.galushko.deregex:deregex` `0.1.0`.
+- SLF4J `2.0.20`, `commons-lang3` `3.22.0`, and Gradle wrapper `9.9.4` (consumer plugin compatibility tested on Gradle `8.5`, `8.14.9`, `9.6.1`, and `9.9.4`).
 
-### Infrastructure
+## 0.12.0
 
-- New manual publication workflow: each dispatch publishes exactly one target (Maven Central staging, Gradle Plugin Portal, npm, or final GitHub Release), validates a successful release-candidate run for the same commit, and keeps the tag/GitHub Release last
-- New `Docs Deploy` workflow publishes the MkDocs site to GitHub Pages on release (or manually)
-- Dependabot enabled for Gradle (version catalog) and GitHub Actions
-- Release publication guards: publishing must be dispatched from `main`, the npm target requires a release candidate whose npm test matrix actually ran, packaging scripts only accept the fat JAR whose file name matches the release version, the npm CLI smoke test asserts the reported `--version`, and the post-publish npm registry check retries before failing
-- Kover XML coverage is uploaded to Codecov from CI
-- Root aggregate `publishAllToMavenCentral` task removes the hand-maintained module list from the publish path
-- pattern-support reuses `SchemaTypeHelpers` (ref resolution, string-type checks) from example-value instead of private duplicates
-- Drift-guard tests pin `BasicTestDataProvider` override keys, `TestSuiteWriter` protected-field names, and the Gradle plugin's extension-to-task wiring to their sources of truth
-- The `model` module gained a test suite (coverage floor 70%); the `distribution-bundle` floor rose from 70% to 90%
+### Breaking changes
+
+- **`OpenApiTestGeneratorTask.configFile` changed to `RegularFileProperty`.** It was previously `Property<String>`. The `openApiTestGenerator { configFile.set("...") }` extension DSL is unchanged; directly registered tasks must pass a file such as `layout.projectDirectory.file("config.yaml")`.
+- **`SchemaExampleValueGeneratorOptions.REQUEST_DEFAULTS` and `RESPONSE_DEFAULTS` became `@JvmField` static fields.** Kotlin sources compile unchanged; Java callers using `Companion.getREQUEST_DEFAULTS()` must switch to static fields, and pre-compiled 0.11.0 binaries must recompile.
+
+### Added
+
+- **New schema validation rules.** Added `Null For Required Property` (skips nullable 3.0/3.1 properties including composed branches and `$ref`), `Unexpected Additional Property` (for `additionalProperties: false`), and `Wrong Int64 Format` (for `format: int64`). Added `overrideBasicTestData` keys `outOfInt64RangeValue` and `unexpectedAdditionalPropertyValue`.
+- **Swagger 2.0 input support.** CLI, Gradle plugin, fat JAR, native binary, and `core` accept Swagger 2.0 YAML and JSON specs by normalizing them into the OpenAPI 3 model pipeline.
+- **Java-friendly `example-value` API.** Added SAM-convertible `ResponseBodyGenerator` on `ResponseExampleExtractor`, `SchemaTypeHelpers.resolveSchemaRef`, `SchemaMerger.mergeWithSubSchemas(input, openAPI)`, `with*` methods on `SchemaExampleValueGeneratorOptions`, `ExampleValueSettings.defaults()`, and `@JvmOverloads` entry points.
+- **Snapshot update mode and compatibility checks.** Added `UPDATE_SNAPSHOTS=true` for `core` and `cli` golden suites, `checkJacksonCompatibility`, root `publishAllToMavenLocal`, and the `scripts/compat-check.sh` consumer compatibility suite across Gradle 8.5, 8.14.5, and 9.6.1.
+- **LLM documentation index.** Docs site now publishes `llms.txt` (`mkdocs-llmstxt`), and `context7.json` gained project metadata and agent usage rules.
+
+### Changed
+
+- **Atomic artifact writes.** `TemplateArtifactGenerator` and `TestSuiteWriter` write via temp files and atomic moves (`AtomicFileWriter`); write failures now fail the run instead of being swallowed.
+- **Gradle configuration cache and up-to-date tracking.** Plugin task wiring is lazy (no `afterEvaluate` or `Task.project` at execution time), local `specFile` edits invalidate UP-TO-DATE checks (including YAML-only specs), Kotlin source wiring honors `manualOnly`, `OpenApiTestGeneratorTask` declares `@DisableCachingByDefault`, and `generatorOptions` is typed `MapProperty<String, Any>`.
+- **Shared config loading and parser diagnostics.** CLI and Gradle share `TestGenerationExecution` and `LogLevelResolver` (rejecting invalid log levels up front). Parser failures report the detected spec version and reject Swagger versions other than 2.0; Swagger 2.0 conversion honors `ParserSettings`.
+- **`ResponseExampleExtractor` media-type reporting.** Returns non-null `mediaType` with `body = null` when response content is declared without an extractable example.
+- **Dependencies and build.** Upgraded Gradle wrapper to `9.6.1`, Kotlin to `2.3.21`, Jackson to `2.22.1`, `swagger-core` to `2.2.52`, and `swagger-parser` to `2.1.42`. Root `./gradlew check` aggregates all included builds and samples.
+
+### Deprecated
+
+- **Gradle plugin `logLevel` property.** Marked `@Deprecated` because SLF4J is bound to the Gradle daemon; use `--info` or `--debug` instead. Invalid values still fail validation.
+
+### Fixed
+
+- **Template escaping for `/` and `$`.** Stopped emitting invalid `\/` escapes in Java/Kotlin source and escaped `$` (`\u0024`) and form feed (`\u000c`).
+- **Gradle YAML-only `generator` and `specFile`.** Empty DSL defaults no longer shadow `generator` or fail when `specFile` is declared only in YAML.
+- **CLI `--log-level` help text.** Added missing `ALL` and `OFF` levels to help output.
 
 ## 0.11.0
 
+### Breaking changes
+
+- **`ExampleValueSettings` and `SchemaExampleValueGeneratorOptions` signatures changed.** Added `fullExample` to constructors, `copy`, and `componentN` methods; use named arguments where possible.
+
 ### Added
 
-- **Full schema examples**: `ExampleValueSettings.fullExample` and `SchemaExampleValueGeneratorOptions.fullExample`
-  can now generate schema-derived examples that populate every declared object property and produce non-empty arrays when schema constraints allow it
-
-### Changed
-
-- **BREAKING**: `ExampleValueSettings` and `SchemaExampleValueGeneratorOptions` data-class constructor,
-  `copy`, and `componentN` signatures changed to include `fullExample`; use named arguments where possible
-
-### Documentation
-
-- Added `fullExample` to the distribution settings, CLI, Gradle plugin, and example-value module docs
+- **Full schema examples.** `ExampleValueSettings.fullExample` and `SchemaExampleValueGeneratorOptions.fullExample` populate all declared object properties and non-empty arrays when constraints allow.
 
 ## 0.10.0
 
+### Breaking changes
+
+- **`TestCase` constructor signature changed.** Inserted `requestBodyMediaType` and `responseBodyMediaType` between `body` and `expectedBody`. Update positional constructor calls and destructuring; named `copy()` calls are unaffected.
+- **Media-type constants moved out of `core`.** Removed `Consts.APPLICATION_JSON`, `Consts.APPLICATION_XML`, `Consts.APPLICATION_XWWW_FORM_URLENCODED`, and `Consts.supportedMediaTypes`; use `MediaTypeHelper` in `example-value`.
+
 ### Added
 
-- **Media type tracking**: `TestCase` now includes `requestBodyMediaType` and `responseBodyMediaType` fields, preserving the content types used during test case generation
-- **Multi-media-type request body testing**: `RequestBodySchemaValidationTestProvider` now generates test cases for all supported request body media types (JSON, JWT, XML, YAML, form-urlencoded, and `+json`/`+jwt`/`+xml` suffixes), with automatic deduplication of identical cases
-- **JWT media type support**: Request-body generation now supports `application/jwt` and `+jwt` media types; response schema fallback also treats JWT-like media types as JSON-like
-- **`text/json` media type support**: Request-body generation now supports `text/json` across valid-case selection and request-body schema validation; response schema fallback now also treats `text/json` as JSON-like
-- **Dynamic Content-Type and Accept headers**: Template generator now emits `Content-Type` from the actual request body media type and `Accept` from the response media type (previously hardcoded to `application/json`)
-- **Parser settings**: New `ParserSettings` configuration for SnakeYAML parser limits (`yamlCodePointLimit`, `yamlMaxAliasesForCollections`, `yamlAllowRecursiveKeys`, `yamlNestingDepthLimit`) to handle large or complex YAML specs
-- **CLI `--parser-setting` flag**: Configure parser settings from the command line (e.g., `--parser-setting yamlCodePointLimit=10000000`)
-- **Gradle `parserSettings { }` DSL**: Type-safe parser settings configuration in the Gradle plugin extension
-- **`ExtractedResponseExample`**: New public data class pairing response body with its media type
-- **`ResponseExampleExtractor.extractExpectedResponseExampleWithMediaType()`**: New methods returning both response body and media type
-- **`MediaTypePrioritizer`**: Promoted to public API for deterministic media type ordering
-- **Context7 integration**: Added `context7.json` for documentation retrieval optimization
+- **Media-type tracking and multi-media-type request bodies.** Added `requestBodyMediaType` and `responseBodyMediaType` to `TestCase`. `RequestBodySchemaValidationTestProvider` covers JSON, `text/json`, JWT, XML, YAML, form-urlencoded, and `+json`/`+jwt`/`+xml` suffixes with deduplication. Built-in templates emit dynamic `Content-Type` and `Accept` headers.
+- **SnakeYAML parser settings.** Added `ParserSettings` (`yamlCodePointLimit`, `yamlMaxAliasesForCollections`, `yamlAllowRecursiveKeys`, `yamlNestingDepthLimit`), CLI `--parser-setting`, and Gradle `parserSettings { }`.
+- **Response extraction APIs.** Added `ExtractedResponseExample`, `ResponseExampleExtractor.extractExpectedResponseExampleWithMediaType()`, and public `MediaTypePrioritizer`.
 
 ### Changed
 
-- **BREAKING**: `TestCase` constructor signature changed — two new fields (`requestBodyMediaType`, `responseBodyMediaType`) inserted between `body` and `expectedBody`. Code using positional constructor arguments or destructuring must be updated; named-parameter `copy()` calls are unaffected
-- **BREAKING**: `Consts.APPLICATION_JSON`, `Consts.APPLICATION_XML`, `Consts.APPLICATION_XWWW_FORM_URLENCODED`, and `Consts.supportedMediaTypes` removed from core. Media type constants moved to `example-value` module `MediaTypeHelper`
-- Auth validation rules (`InvalidSecurityValuesAuthValidationRule`, `InsufficientScopesAuthValidationRule`, `IncorrectScopesAuthValidationRule`) now populate `responseBodyMediaType` in generated test cases
-- `ValidCaseBuilder` now tracks and populates `requestBodyMediaType` and `responseBodyMediaType`
-- Parameter schema resolution now supports OpenAPI parameter `content` schemas when `schema` is absent (used in both `ParameterSchemaValidationTestProvider` and required-parameter handling in `ValidCaseBuilder`)
-- When both parameter `schema` and `content` are defined, generation now logs a warning and applies only `schema` (deterministic precedence)
-- Cycle detection for nested schema traversal now uses `$ref` history plus schema-instance identity checks instead of structural hashing, preventing unrelated structurally identical schemas from being treated as cycles
-- CLI native image reflection config expanded with `allPublicMethods` on `Schema` and additional OpenAPI model classes for forward compatibility
-- CLI native image agent tracing now runs against 3 fixture specs (baseline, OpenAPI 3.0 exclusive bounds, OpenAPI 3.1 advanced features)
-- **JSON-first built-in RestAssured templates**: Built-in `restassured-java` and `restassured-kotlin` templates now stay focused on JSON-like payloads for automatic body assertions while still emitting `Content-Type`/`Accept` from the selected request/response media types
-- **Generic non-JSON template fallback**: Non-JSON scalar or string request bodies are emitted as raw literals, while non-JSON structured request/response bodies now fall back to TODO guidance with placeholder/request-preview code instead of specialized XML/form/JWT assertion helpers
-- **Request-body media type preservation**: `RequestBodySchemaValidationTestProvider` now keeps the concrete `requestBodyMediaType` on generated negative test cases for each supported content entry instead of inheriting or dropping it
+- **Parameter `content` schema fallback.** Uses `parameter.schema` first (warning if both exist) and falls back to `parameter.content` schema.
+- **Cycle detection.** Replaced structural hashing with `$ref` history plus schema-instance identity checks so identical sibling schemas do not trigger false cycles.
+- **JSON-first built-in templates.** Built-in RestAssured templates focus automatic body assertions on JSON-like payloads, emit scalar non-JSON request bodies as raw literals, and emit TODO comments for structured non-JSON bodies.
 
 ### Fixed
 
-- **`ValidCaseBuilder` media-content handling**: Structured header/cookie parameter values resolved from OpenAPI `content` are now preserved instead of being stringified, and required request bodies can now be generated from media-type `example`/`examples` entries even when no schema is defined
-- Fixed false-positive `CYCLE_DETECTED` skips for sibling properties that share identical `anyOf` structure (for example `to`/`cc`/`bcc`), so all eligible branches now generate test cases
-- **`alwaysWriteTests` execution contract**: CLI and Gradle execution now return success when artifacts were written because `alwaysWriteTests=true`, while preserving generation errors in the report/log output
-- **Parser settings isolation**: `OpenApiSpecParser` now snapshots and restores swagger-parser global YAML settings after each parse, preventing one run from leaking parser limits into later runs
-- **Deterministic `MULTIPLE_FILES` writes**: `TestSuiteWriter` now deduplicates repeated suite names per batch and fails fast when distinct operation names sanitize to the same output filename
-- **Template literal escaping**: Built-in Java/Kotlin templates now embed generated request/response strings without HTML-escaping artifacts in comments or string literals
-
-### Documentation
-
-- Updated providers catalog: `RequestBodySchemaValidationTestProvider` now documents multi-media-type processing and supported types
-- Updated providers catalog with parameter schema resolution precedence (`schema` first, `content` fallback) and warning behavior when both are present
-- Added `IncorrectScopesAuthValidationRule` to providers catalog status code table
-- Updated `TestCase` model reference with `requestBodyMediaType` and `responseBodyMediaType` fields
-- Updated CLI reference with `--parser-setting` flag and examples
-- Updated Gradle plugin reference with `parserSettings {}` DSL
-- Updated distribution settings reference with `parserSettings` section
-- Updated provider-rule and query-parameter guides to document parameter `content` schema support and schema-vs-content precedence
-- Consolidated documentation to reduce duplication across negative-testing, CI/CD, and getting-started guides
-- Updated generator docs to describe the simplified JSON-first built-in template behavior and the TODO/manual-completion fallback for non-JSON structured bodies
-- Updated CLI, distribution-settings, error-handling, and troubleshooting docs to clarify the restored `alwaysWriteTests` success semantics
-- Refreshed CLI smoke fixtures for corrected request-body media type tracking in generated JSON output
+- **Media-content handling in `ValidCaseBuilder`.** Preserved structured header/cookie values from `content` and generated required bodies from media-type `example`/`examples` when no schema is declared.
+- **`alwaysWriteTests` exit status.** Returned success in 0.10.0 when artifacts were written via `alwaysWriteTests=true` while preserving errors in reports (later reversed in 0.13.0).
+- **Parser settings isolation and deterministic writes.** Restored global swagger-parser YAML limits after each parse, failed fast on filename collisions in `MULTIPLE_FILES` mode, and removed HTML-escaping artifacts from template literals.
 
 ## 0.9.2
 
 ### Added
 
-- **`--prefer-jar` flag** (npm): Force JAR execution, bypassing native binary detection for troubleshooting or consistency
+- **`--prefer-jar` flag (npm).** Bypasses native binary detection in the npm wrapper.
 
 ### Fixed
 
-- **TestSuiteWriter merge logic**: Correctly returns updated test case when no protected fields are configured (previously returned existing case unchanged)
-- **securityValues field protection**: Added `securityValues` to the list of mergeable fields in TestSuiteWriter
-- **protectedTestCaseFields validation**: Invalid field names now produce a helpful error message instead of being silently ignored
-
-### Documentation
-
-- Added README files for platform-specific native binary npm packages
-- Expanded troubleshooting with `--prefer-jar` usage
-- Improved generator options documentation
+- **`TestSuiteWriter` merge and field protection.** Returned updated test cases when no protected fields are set, added `securityValues` to mergeable fields, and rejected invalid `protectedTestCaseFields` names.
 
 ## 0.9.1
 
-A minor release focused on improving Linux binary compatibility across distributions.
-
-### Changed
-
-- **Linux x64 native binary**: Statically linked with musl libc for maximum portability (works on any Linux distribution without glibc dependency)
-- **Linux ARM64 native binary**: Now built on Ubuntu 22.04 (glibc 2.35) for broader compatibility with older distributions
-
 ### Added
 
-- **Automatic JAR fallback**: CLI now detects glibc incompatibility at runtime and automatically falls back to JAR-based execution
-- **Installation-time warnings**: postinstall script warns Linux ARM64 users on non-glibc systems (musl/Alpine) about JAR fallback requirement
-- **Improved error messages**: Clear guidance when native binary fails due to glibc version mismatch
-
-### Documentation
-
-- Added platform compatibility details to npm installation guide
-- Added troubleshooting section for glibc and native binary issues
+- **Linux compatibility and automatic JAR fallback.** Statically linked Linux x64 binaries with musl libc, built Linux ARM64 on glibc 2.35 (Ubuntu 22.04), and added runtime glibc detection with automatic JAR fallback and postinstall warnings.
 
 ## 0.9.0
 
+### Breaking changes
+
+- **`SchemaTypeHelpers.tryGetResponseFromRef` removed.** Use `SchemaTypeHelpers.resolveResponseByStatus` (exact status, range, then `default`).
+- **`SchemaExampleValueGenerator.extractExpectedResponseExample` removed.** Use `ResponseExampleExtractor`.
+
 ### Added
 
-- **Response body example extraction**: Valid test cases now include `expectedBody` populated from OpenAPI response examples
-- **Named example support**: New `extractExpectedResponseExample(operation, openAPI, statusCode, exampleName)` overload for selecting specific named examples
-- **Enhanced response resolution**: Response lookup now follows OpenAPI priority: exact status code → range (e.g., `2XX`) → `default`
-- **Media type prioritization**: Response examples prefer JSON-like media types (`application/json` > `+json` suffix > `application/xml` > `+xml` suffix > others)
-- **Schema-derived fallback**: When no explicit example exists, response examples are derived from schema with:
-    - Optional properties with explicit examples included
-    - `writeOnly` properties excluded
-    - `schema.examples` and `schema.default` used as fallbacks
-- **`findSuccessStatusCode` helper**: New `SchemaTypeHelpers.findSuccessStatusCode(operation)` for finding the first success status code
-- **`resolveExampleRef` helper**: New `SchemaTypeHelpers.resolveExampleRef(example, openAPI)` for resolving example `$ref` references
-- **`needToComplete` flag**: Valid test cases are marked with `needToComplete = true` to indicate they may need manual completion
-- **`includeOperations` whitelist filtering**: New configuration (CLI `--include-operation`, Gradle DSL) to generate tests only for selected operations
-- **Test suite merge controls**: New `preventOverwriteCases` and `protectedTestCaseFields` options for preserving existing test cases/fields
-- **OAuth2/OpenID scope metadata**: `securityValues.other.authorizationScopes` now provides structured scope info for auth test generation
-- **CLI npm distribution**: Platform-specific npm packages for cross-platform CLI installation
+- **Response body example extraction.** Populated `expectedBody` on valid cases using exact-to-range-to-default response lookup, media-type priority, named examples, and schema-derived fallbacks (excluding `writeOnly` properties). Added `findSuccessStatusCode` and `resolveExampleRef`.
+- **Filtering, merge controls, and npm distribution.** Added `includeOperations`, `preventOverwriteCases`, `protectedTestCaseFields`, `needToComplete` on valid cases, `securityValues.other.authorizationScopes` for OAuth2/OpenID, and cross-platform `@openapi-testgen/cli` npm packages.
 
 ### Changed
 
-- **BREAKING**: `SchemaTypeHelpers.tryGetResponseFromRef` removed; use `SchemaTypeHelpers.resolveResponseByStatus` (exact → range → default)
-- **BREAKING**: `SchemaExampleValueGenerator.extractExpectedResponseExample` removed; use `ResponseExampleExtractor`
-- `ValidCaseBuilder` now delegates to `SchemaTypeHelpers.findSuccessStatusCode` for status code resolution (DRY improvement)
-- Exception handling in response example fallback now distinguishes between expected (`IllegalStateException`) and unexpected (`RuntimeException`) errors
-- Response example fallback now respects `maxExampleDepth` and applies schema-derived values only for JSON-like media types, preferring explicit examples when present
-- **Build**: Consistent Kotlin 2.2 language version (`languageVersion.set(KOTLIN_2_2)`) across all modules
-- **Build**: Centralized Gradle configuration via build-logic convention plugins; modules migrated and per-module detekt configs/baselines removed
-- **Template generator**: `className` derivation now treats any non-alphanumeric character as a word separator, not just `_`, `-`, ` `, and `:`
+- Standardized Kotlin language version to 2.2 via `build-logic` convention plugins and treated any non-alphanumeric character as a word separator when deriving template `className`.
 
 ### Fixed
 
-- Response example extraction now correctly handles parameterized media types (e.g., `application/json; charset=utf-8`)
-- Named example selection now falls back to default extraction when the named example has no usable value (e.g., `externalValue`)
-- Circular schema references in response examples no longer cause infinite loops
-- **Date/DateTime validation rules**: Fixed sequence construction to use `listOf().asSequence()` for single-element sequences
+- Handled parameterized media types (such as `application/json; charset=utf-8`), `externalValue` fallback, circular schema references in response examples, and single-element date rule sequences.
 
 ## 0.8.0
 
 Initial public release.
 
 ---
-
-## Version History
 
 For detailed commit history, see the [git log](https://github.com/GalushkoArt/openapi-testgen-monorepo/commits/main).

@@ -36,14 +36,17 @@ public abstract class art/galushko/openapi/testgen/distribution/TestGenerationRe
 }
 
 public final class art/galushko/openapi/testgen/distribution/TestGenerationResult$Failure : art/galushko/openapi/testgen/distribution/TestGenerationResult {
-	public fun <init> (Lart/galushko/openapi/testgen/model/error/GenerationReport;Ljava/lang/String;)V
+	public fun <init> (Lart/galushko/openapi/testgen/model/error/GenerationReport;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Lart/galushko/openapi/testgen/model/error/GenerationReport;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lart/galushko/openapi/testgen/model/error/GenerationReport;
 	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Lart/galushko/openapi/testgen/model/error/GenerationReport;Ljava/lang/String;)Lart/galushko/openapi/testgen/distribution/TestGenerationResult$Failure;
-	public static synthetic fun copy$default (Lart/galushko/openapi/testgen/distribution/TestGenerationResult$Failure;Lart/galushko/openapi/testgen/model/error/GenerationReport;Ljava/lang/String;ILjava/lang/Object;)Lart/galushko/openapi/testgen/distribution/TestGenerationResult$Failure;
+	public final fun component3 ()Z
+	public final fun copy (Lart/galushko/openapi/testgen/model/error/GenerationReport;Ljava/lang/String;Z)Lart/galushko/openapi/testgen/distribution/TestGenerationResult$Failure;
+	public static synthetic fun copy$default (Lart/galushko/openapi/testgen/distribution/TestGenerationResult$Failure;Lart/galushko/openapi/testgen/model/error/GenerationReport;Ljava/lang/String;ZILjava/lang/Object;)Lart/galushko/openapi/testgen/distribution/TestGenerationResult$Failure;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMessage ()Ljava/lang/String;
 	public final fun getReport ()Lart/galushko/openapi/testgen/model/error/GenerationReport;
+	public final fun getTestsWritten ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

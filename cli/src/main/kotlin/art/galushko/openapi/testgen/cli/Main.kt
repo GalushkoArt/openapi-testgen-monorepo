@@ -34,8 +34,6 @@ public fun main(args: Array<String>) {
 )
 @Suppress("UNCHECKED_CAST")
 public class GenerateCommand : Callable<Int> {
-    private val log = LoggerFactory.getLogger(GenerateCommand::class.java)
-
     @Option(
         names = ["--log-level"],
         description = ["Log level for OpenAPI test generator logs: ALL, TRACE, DEBUG, INFO, WARN, ERROR, OFF (default: INFO)"],
@@ -85,7 +83,7 @@ public class GenerateCommand : Callable<Int> {
         val overrides = buildOverrides()
 
         val runner = TestGenerationRunner.withDefaults(
-            reporter = Slf4jReporter(log),
+            reporter = Slf4jReporter(LoggerFactory.getLogger(GenerateCommand::class.java)),
         )
 
         val result = TestGenerationExecution.run(runner, config, overrides, ::applyLogbackRootLevel)

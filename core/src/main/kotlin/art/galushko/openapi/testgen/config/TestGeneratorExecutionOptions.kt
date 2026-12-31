@@ -1,8 +1,10 @@
 package art.galushko.openapi.testgen.config
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
@@ -133,6 +135,10 @@ public object TestGeneratorExecutionOptionsFactory {
         mergedSettings: MutableMap<String, Any?>,
         moduleExtractors: List<ModuleSettingsExtractor>,
     ): Map<String, Any> {
+        val duplicateKeys = moduleExtractors.groupingBy { it.settingsKey }.eachCount().filterValues { it > 1 }.keys
+        require(duplicateKeys.isEmpty()) {
+            "Multiple module settings extractors claim the same testGenerationSettings key(s): ${duplicateKeys.sorted()}"
+        }
         val moduleSettingsMap = linkedMapOf<String, Any>()
         for (extractor in moduleExtractors.sortedBy { it.settingsKey }) {
             val raw = mergedSettings.remove(extractor.settingsKey)
@@ -164,20 +170,48 @@ public object TestGeneratorExecutionOptionsFactory {
         return path
     }
 
+    private const val REDACTED_SECRET: String = "***"
+
+    private val prettyPrintYamlMapper: ObjectMapper by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        ObjectMapper(
+            YAMLFactory()
+                .disable(YAMLGenerator.Feature.WRITE_DOC_START_MARKER)
+        )
+            .registerKotlinModule()
+            .registerModule(JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+    }
+
+    private fun redactForLogging(obj: Any): Any = when (obj) {
+        is TestGeneratorExecutionOptions -> obj.copy(
+            testGenerationSettings = redactSettings(obj.testGenerationSettings),
+        )
+        is TestGenerationSettings -> redactSettings(obj)
+        else -> obj
+    }
+
+    private fun redactSettings(settings: TestGenerationSettings): TestGenerationSettings =
+        if (settings.validSecurityValues.isEmpty()) {
+            settings
+        } else {
+            settings.copy(
+                validSecurityValues = settings.validSecurityValues.mapValues { REDACTED_SECRET },
+            )
+        }
+
     /**
-     * Pretty prints an object to YAML format. Falls back to toString with formatting if YAML conversion fails.
+     * Pretty prints an object to YAML format after redacting configured security credential values.
+     * Falls back to toString with formatting on the redacted copy if YAML conversion fails.
      */
-    internal fun prettyPrint(obj: Any): String =
-        try {
-            val yamlMapper = ObjectMapper(
-                YAMLFactory()
-                    .disable(YAMLGenerator.Feature.WRITE_DOC_START_MARKER)
-            ).registerKotlinModule()
-            yamlMapper.writerWithDefaultPrettyPrinter().writeValueAsString(obj)
+    internal fun prettyPrint(obj: Any): String {
+        val redacted = redactForLogging(obj)
+        return try {
+            prettyPrintYamlMapper.writerWithDefaultPrettyPrinter().writeValueAsString(redacted)
         } catch (e: Exception) {
             logger.debug("Failed to serialize object to YAML, falling back to toString: {}", e.message)
-            obj.toString().replace(", ", "\n  ")
+            redacted.toString().replace(", ", "\n  ")
         }
+    }
 }
 
 

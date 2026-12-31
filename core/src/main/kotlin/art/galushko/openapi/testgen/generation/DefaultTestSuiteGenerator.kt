@@ -2,11 +2,17 @@ package art.galushko.openapi.testgen.generation
 
 import art.galushko.openapi.testgen.generation.TestGeneratorConfigurer.DEFAULT_MAX_SCHEMA_COMBINATIONS
 import art.galushko.openapi.testgen.generation.TestGeneratorConfigurer.DEFAULT_MAX_SCHEMA_DEPTH
+import art.galushko.openapi.testgen.config.ResponseAssertion
 import art.galushko.openapi.testgen.generation.budget.TestCaseBudgetValidator
+import art.galushko.openapi.testgen.generation.orchestration.AggregatedResult
 import art.galushko.openapi.testgen.generation.orchestration.OutcomeAggregator
 import art.galushko.openapi.testgen.generation.orchestration.ProviderOrchestrator
+import art.galushko.openapi.testgen.model.ExpectedBodyKind
+import art.galushko.openapi.testgen.model.TestCase
 import art.galushko.openapi.testgen.model.TestSuite
+import art.galushko.openapi.testgen.model.error.BudgetExceededException
 import art.galushko.openapi.testgen.model.error.ErrorContext
+import art.galushko.openapi.testgen.model.error.GenerationError
 import art.galushko.openapi.testgen.model.error.Outcome
 import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGenerator
 import art.galushko.openapi.testgen.example.openapi.SchemaMerger
@@ -42,16 +48,18 @@ internal data class DefaultTestSuiteGeneratorComponents(
  * @param maxSchemaDepth maximum depth for schema validation traversal
  * @param maxSchemaCombinations maximum schema combinations per parameter/property (prevents combinatorial explosion)
  * @param includeValidCase include baseline valid case in output suites when enabled
+ * @param responseAssertion response assertion policy; `EXACT` marks expected bodies as assertions
  */
 internal class DefaultTestSuiteGenerator(
     private val components: DefaultTestSuiteGeneratorComponents,
     private val maxSchemaDepth: Int = DEFAULT_MAX_SCHEMA_DEPTH,
     private val maxSchemaCombinations: Int = DEFAULT_MAX_SCHEMA_COMBINATIONS,
     private val includeValidCase: Boolean = false,
+    private val responseAssertion: ResponseAssertion = ResponseAssertion.STATUS,
 ) : TestSuiteGenerator {
 
     override fun generateTestSuite(openAPI: OpenAPI, path: String, method: String, operation: Operation): Outcome<TestSuite> {
-        val operationName = operation.operationId ?: "${method.lowercase()} $path"
+        val operationName = operation.operationId.takeUnless { it.isNullOrBlank() } ?: "${method.lowercase()} $path"
 
         val operationContext = ErrorContext.Operation(
             path = path,
@@ -72,6 +80,7 @@ internal class DefaultTestSuiteGenerator(
             securityValueProvider = components.securityValueProvider,
             schemaExampleValueGenerator = components.schemaExampleValueGenerator,
             responseExampleExtractor = components.responseExampleExtractor,
+            schemaMerger = components.schemaMerger,
         )
         val validTest = when (val validTestOutcome = validCaseBuilder.generateValidCase()) {
             is Outcome.Success -> validTestOutcome.value
@@ -93,24 +102,66 @@ internal class DefaultTestSuiteGenerator(
             combinationBudget = combinationBudget,
         )
 
-        // 3. Execute providers and aggregate results
+        // 3. Execute providers and aggregate results inside the operation-level error boundary
         val aggregated = components.outcomeAggregator.createEmptyResult()
-        for (providerResult in components.providerOrchestrator.executeProviders(operation, context)) {
-            components.outcomeAggregator.addProviderResult(aggregated, providerResult)
-            components.budgetValidator.validate(aggregated.testCases, operationContext)
+        val budgetError = runProviders(operation, context, aggregated, operationContext)
+        if (budgetError != null) {
+            return Outcome.Failure(aggregated.errors + budgetError)
         }
 
-        if (includeValidCase) {
-            components.budgetValidator.validate(listOf(validTest) + aggregated.testCases, operationContext)
+        // 4. Normalize identity (dedupe, unique names), apply response policy, build final outcome
+        val deduped = TestCaseIdentity.normalize(aggregated.testCases)
+        val normalized = if (responseAssertion == ResponseAssertion.EXACT) {
+            deduped.map(::applyResponseAssertion)
+        } else {
+            deduped
         }
-
-        // 4. Build final outcome
+        aggregated.testCases.clear()
+        aggregated.testCases.addAll(normalized)
         return components.outcomeAggregator.buildOutcome(
             path = path,
             method = method,
             operationName = operationName,
             aggregated = aggregated,
-            validCase = if (includeValidCase) validTest.copy(needToComplete = true) else null,
+            validCase = if (includeValidCase) applyResponseAssertion(validTest.copy(needToComplete = true)) else null,
         )
+    }
+
+    private fun applyResponseAssertion(testCase: TestCase): TestCase =
+        if (responseAssertion == ResponseAssertion.EXACT && testCase.expectedBody != null) {
+            testCase.copy(expectedBodyKind = ExpectedBodyKind.ASSERTION)
+        } else {
+            testCase
+        }
+
+    /**
+     * Runs every provider, enforcing the per-operation test case budget after each one.
+     *
+     * @return a structured error when the budget is exceeded (the operation is reported as failed and later
+     *   operations continue according to the configured error mode), or null when all providers finished
+     */
+    private fun runProviders(
+        operation: Operation,
+        context: TestGenerationContext,
+        aggregated: AggregatedResult,
+        operationContext: ErrorContext.Operation,
+    ): GenerationError? {
+        try {
+            for (providerResult in components.providerOrchestrator.executeProviders(operation, context)) {
+                components.outcomeAggregator.addProviderResult(aggregated, providerResult)
+                components.budgetValidator.validateCount(aggregated.testCases.size, operationContext)
+            }
+            if (includeValidCase) {
+                components.budgetValidator.validateCount(aggregated.testCases.size + 1, operationContext)
+            }
+        } catch (e: BudgetExceededException) {
+            return GenerationError(
+                providerClass = DefaultTestSuiteGenerator::class.java.name,
+                message = e.message ?: "Budget exceeded",
+                context = operationContext,
+                exceptionText = null,
+            )
+        }
+        return null
     }
 }

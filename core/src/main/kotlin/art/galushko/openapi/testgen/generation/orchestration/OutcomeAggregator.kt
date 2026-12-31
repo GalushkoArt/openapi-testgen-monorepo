@@ -76,7 +76,10 @@ internal class OutcomeAggregator {
         val testCases = if (validCase == null) {
             aggregated.testCases
         } else {
-            listOf(validCase) + aggregated.testCases
+            ArrayList<TestCase>(aggregated.testCases.size + 1).apply {
+                add(validCase)
+                addAll(aggregated.testCases)
+            }
         }
 
         val suite = TestSuite(

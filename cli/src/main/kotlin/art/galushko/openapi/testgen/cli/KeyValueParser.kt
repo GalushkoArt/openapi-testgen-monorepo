@@ -136,6 +136,7 @@ public object KeyValueParser {
         val value: String,
         val isArray: Boolean
     ) {
-        val fullPath: String = keys.joinToString(".") + if (isArray) "[]" else ""
+        val fullPath: String
+            get() = keys.joinToString(".") + if (isArray) "[]" else ""
     }
 }

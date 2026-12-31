@@ -2,6 +2,7 @@ package art.galushko.openapi.testgen.testdata
 
 import art.galushko.openapi.testgen.example.response.ExtractedResponseExample
 import art.galushko.openapi.testgen.example.response.ResponseExampleExtractor
+import art.galushko.openapi.testgen.generation.DefaultTestGenerationContext
 import art.galushko.openapi.testgen.generation.TestGenerationContext
 import io.swagger.v3.oas.models.Operation
 import io.swagger.v3.oas.models.media.Schema
@@ -15,7 +16,7 @@ import io.swagger.v3.oas.models.media.Schema
 public fun ResponseExampleExtractor.extractExpectedResponseExample(
     context: TestGenerationContext,
     statusCode: Int,
-): Any? = extractExpectedResponseExample(context.operation, context.openAPI, statusCode)
+): Any? = extractExpectedResponseExampleWithMediaType(context, statusCode, null).body
 
 /**
  * Extracts expected response example using TestGenerationContext and a named example.
@@ -28,7 +29,7 @@ public fun ResponseExampleExtractor.extractExpectedResponseExample(
     context: TestGenerationContext,
     statusCode: Int,
     exampleName: String?,
-): Any? = extractExpectedResponseExample(context.operation, context.openAPI, statusCode, exampleName)
+): Any? = extractExpectedResponseExampleWithMediaType(context, statusCode, exampleName).body
 
 /**
  * Extracts expected response example with selected media type using TestGenerationContext.
@@ -39,7 +40,7 @@ public fun ResponseExampleExtractor.extractExpectedResponseExample(
 public fun ResponseExampleExtractor.extractExpectedResponseExampleWithMediaType(
     context: TestGenerationContext,
     statusCode: Int,
-): ExtractedResponseExample = extractExpectedResponseExampleWithMediaType(context.operation, context.openAPI, statusCode)
+): ExtractedResponseExample = extractExpectedResponseExampleWithMediaType(context, statusCode, null)
 
 /**
  * Extracts expected response example with selected media type using TestGenerationContext and a named example.
@@ -52,7 +53,18 @@ public fun ResponseExampleExtractor.extractExpectedResponseExampleWithMediaType(
     context: TestGenerationContext,
     statusCode: Int,
     exampleName: String?,
-): ExtractedResponseExample = extractExpectedResponseExampleWithMediaType(context.operation, context.openAPI, statusCode, exampleName)
+): ExtractedResponseExample {
+    if (context is DefaultTestGenerationContext && this === context.responseExampleExtractor) {
+        return context.operationResponseCache.getOrExtract(
+            extractor = this,
+            operation = context.operation,
+            openAPI = context.openAPI,
+            statusCode = statusCode,
+            exampleName = exampleName,
+        )
+    }
+    return extractExpectedResponseExampleWithMediaType(context.operation, context.openAPI, statusCode, exampleName)
+}
 
 /**
  * Attempts to generate an example value, throwing an exception if it fails.

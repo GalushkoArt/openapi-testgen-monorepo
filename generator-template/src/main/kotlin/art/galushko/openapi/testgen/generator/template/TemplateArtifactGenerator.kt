@@ -1,72 +1,105 @@
 package art.galushko.openapi.testgen.generator.template
 
+import art.galushko.openapi.testgen.example.openapi.ExampleValueNormalizer
+import art.galushko.openapi.testgen.example.util.APPLICATION_JSON
 import art.galushko.openapi.testgen.generator.writer.AtomicFileWriter
 import art.galushko.openapi.testgen.model.TestCase
 import art.galushko.openapi.testgen.model.TestSuite
 import art.galushko.openapi.testgen.spi.ArtifactGenerator
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.SerializationFeature
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.github.mustachejava.DefaultMustacheFactory
 import com.github.mustachejava.Mustache
-import com.github.mustachejava.reflect.ReflectionObjectHandler
 import org.slf4j.LoggerFactory
+import java.io.BufferedWriter
 import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStreamWriter
 import java.io.StringReader
-import java.io.StringWriter
 
-/**
- * Generic template-based artifact generator that can generate code for different frameworks and languages
- * using Mustache templates. This implementation is framework-agnostic and relies on configurable templates
- * to define the output format and structure.
- *
- * Template variables commonly used by built-in templates:
- * - `classSuffix` for class naming
- * - `methodPrefix`, `methodSuffix` for method naming
- */
+/** Renders one test class per operation with the Mustache templates of the configured template set. */
 internal class TemplateArtifactGenerator(
     private val outputDir: File,
     optionMap: Map<String, Any?>,
 ) : ArtifactGenerator {
 
     private val jsonMapper = ObjectMapper()
-    private val log = LoggerFactory.getLogger(TemplateArtifactGenerator::class.java)
+        .registerModule(JavaTimeModule())
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
     private val templateCache = mutableMapOf<String, Mustache>()
     private val options: TemplateArtifactGeneratorOptions = transformAndValidateTemplateOptions(optionMap)
+    private val resolvedClassTemplatePath: String = options.resolveClassTemplatePath()
+    private val classSuffix: String = options.templateVariables["classSuffix"] as? String ?: "Test"
+    private val methodPrefix: String = options.templateVariables["methodPrefix"] as? String ?: ""
+    private val methodSuffix: String = options.templateVariables["methodSuffix"] as? String ?: ""
+    private val operationByFileName = mutableMapOf<String, String>()
+
+    override fun generateTests(testSuite: TestSuite): Unit = generateTests(listOf(testSuite))
 
     /**
-     * Generates artifacts for the provided TestSuite using the configured templates.
-     * The output format and structure are determined by the template set and framework configuration.
-     *
-     * @param testSuite suite to generate artifacts for
+     * Operation names that differ only in characters dropped by [camelCaseName] (`get-user` and `get_user`) lead to the same file,
+     * and so do all names when `outputFileNamePattern` has no `{{className}}`.
+     * Such collisions are found before the first file is written, so a failed run leaves no partial output.
      */
-    override fun generateTests(testSuite: TestSuite) {
-        log.info("Generating artifacts for {} test cases using template set '{}'",
-            testSuite.testCases.size, options.templateSet)
+    override fun generateTests(testSuites: List<TestSuite>) {
+        val suiteByFileName = linkedMapOf<String, TestSuite>()
+        for (suite in testSuites) {
+            val fileName = options.resolveOutputFileName(generateClassName(suite))
+            val operation = suite.operationName ?: "${suite.method} ${suite.path}"
+            val previous = operationByFileName.putIfAbsent(fileName, operation)
+            check(previous == null || previous == operation) {
+                "Output file collision: operations '$previous' and '$operation' both generate '$fileName'. $COLLISION_ADVICE"
+            }
+            // A later call may generate the same operation again; within one call the second suite would overwrite the first.
+            check(suiteByFileName.put(fileName, suite) == null) {
+                "Output file collision: two operations named '$operation' both generate '$fileName'. $COLLISION_ADVICE"
+            }
+        }
+        suiteByFileName.forEach(::generateClass)
+    }
 
+    private fun generateClass(outputFileName: String, testSuite: TestSuite) {
         val className = generateClassName(testSuite)
-        val classContext = createClassTemplateContext(testSuite, className)
+        log.info(
+            "Generating artifacts for {} test cases using template set '{}'",
+            testSuite.testCases.size,
+            options.templateSet,
+        )
 
-        val classTemplate = loadTemplate(options.resolveClassTemplatePath())
-
-        val classWriter = StringWriter()
-        classTemplate.execute(classWriter, classContext).close()
-
-        val generatedClass = classWriter.toString()
-        val outputFileName = options.resolveOutputFileName(className)
         val outputFile = File(outputDir, outputFileName)
 
-        // Handle write mode
+        // Handle write mode before building contexts or rendering the template
         if (options.writeMode == WriteMode.SKIP_IF_EXISTS && outputFile.exists()) {
             log.info("Skipping generation of {} as file already exists", outputFile.absolutePath)
             return
         }
 
-        AtomicFileWriter.write(outputFile) { tmpFile -> tmpFile.writeText(generatedClass) }
+        val classTemplate = loadTemplate(resolvedClassTemplatePath)
+        val classContext = createClassTemplateContext(testSuite, className)
+        val disabled = classContext.methods.count { it.disabledReason != null }
+        if (disabled > 0) {
+            log.warn(
+                "{} of {} test methods in {} are generated as @Disabled: their request body needs manual serialization",
+                disabled, classContext.methods.size, className,
+            )
+        }
+
+        AtomicFileWriter.write(outputFile) { tmpFile ->
+            BufferedWriter(
+                OutputStreamWriter(FileOutputStream(tmpFile), Charsets.UTF_8),
+                TEMPLATE_WRITE_BUFFER_SIZE,
+            ).use { writer ->
+                classTemplate.execute(writer, classContext).flush()
+            }
+        }
         log.info("Generated {} artifact: {}", options.templateSet, className)
     }
 
     private fun generateClassName(testSuite: TestSuite): String {
         val baseName = testSuite.operationName ?: extractNameFromPath(testSuite.path)
-        return camelCaseName(baseName, true) + getTemplateDefinedSuffix()
+        return sanitizeClassName(baseName, classSuffix)
     }
 
     private fun extractNameFromPath(path: String): String {
@@ -77,13 +110,16 @@ internal class TemplateArtifactGenerator(
             .ifEmpty { "ApiTest" }
     }
 
-    private fun getTemplateDefinedSuffix(): String {
-        return options.templateVariables["classSuffix"] as? String ?: "Test"
-    }
-
     private fun createClassTemplateContext(testSuite: TestSuite, className: String): GenericClassTemplateContext {
+        val usedMethodNames = HashSet.newHashSet<String>(testSuite.testCases.size)
+        val nextSuffixByBaseName = HashMap<String, Int>()
+        val bodyPlanner = BodyPlanner(jsonMapper)
         val methodContexts = testSuite.testCases.map { testCase ->
-            createMethodTemplateContext(testCase)
+            createMethodTemplateContext(
+                testCase = testCase,
+                methodName = uniqueMethodName(generateMethodName(testCase), usedMethodNames, nextSuffixByBaseName),
+                bodyPlanner = bodyPlanner,
+            )
         }
 
         return GenericClassTemplateContext(
@@ -93,39 +129,35 @@ internal class TemplateArtifactGenerator(
             methods = methodContexts,
             customVariables = options.templateVariables,
             fileHeaderComment = options.fileHeaderComment,
+            springBootTest = options.springBootTest,
+            useJackson3 = options.useJackson3,
         )
     }
 
-    private fun createMethodTemplateContext(testCase: TestCase): GenericMethodTemplateContext {
-        val methodName = generateMethodName(testCase)
-        val defaultJsonMethods = setOf("POST", "PUT", "PATCH")
-        val requestBodyMediaType = testCase.requestBodyMediaType ?: if (testCase.method.uppercase() in defaultJsonMethods) {
-            "application/json"
-        } else {
-            null
-        }
-        val requestRendering = testCase.body?.let {
-            createRequestBodyRendering(it, requestBodyMediaType, jsonMapper)
-        }
-        val responseAssertion = createResponseAssertionPlan(
-            body = testCase.expectedBody,
-            mediaType = testCase.responseBodyMediaType,
-            jsonMapper = jsonMapper,
-        )
+    /** Distinct case names can collapse to one identifier (`a-b` and `a b`); number the later ones. */
+    private fun uniqueMethodName(
+        baseName: String,
+        used: MutableSet<String>,
+        nextSuffixByBaseName: MutableMap<String, Int>,
+    ): String {
+        if (used.add(baseName)) return baseName
+        var suffix = nextSuffixByBaseName[baseName] ?: 2
+        while (!used.add(baseName + suffix)) suffix++
+        nextSuffixByBaseName[baseName] = suffix + 1
+        return baseName + suffix
+    }
 
-        val queryParams = testCase.queryParams.flatMap { param ->
-            if (param.value is List<*>) (param.value as List<*>).map {
-                GenericParamContext(
-                    param.key,
-                    serializeParameterValue(it ?: "", jsonMapper)
-                )
-            } else listOf(GenericParamContext(param.key, serializeParameterValue(param.value, jsonMapper)))
+    private fun createMethodTemplateContext(
+        testCase: TestCase,
+        methodName: String,
+        bodyPlanner: BodyPlanner,
+    ): GenericMethodTemplateContext {
+        val requestBodyMediaType = testCase.requestBodyMediaType ?: APPLICATION_JSON.takeIf { isDefaultJsonBodyMethod(testCase.method) }
+        val requestBody = testCase.body?.let { bodyPlanner.planRequestBody(it, requestBodyMediaType) }
+        val responseBody = testCase.expectedBody?.let {
+            bodyPlanner.planResponseBody(it, testCase.expectedBodyKind, testCase.responseBodyMediaType)
         }
-        val notes = buildList {
-            if (testCase.needToComplete || requestRendering?.manualComment != null || responseAssertion.manualComment != null) {
-                add("TODO: Review this generated case before relying on it as a fully automated test.")
-            }
-        }
+        val needsReview = testCase.needToComplete || requestBody?.manualComment != null || responseBody?.manualComment != null
 
         return GenericMethodTemplateContext(
             methodName = methodName,
@@ -134,29 +166,42 @@ internal class TemplateArtifactGenerator(
             httpMethod = testCase.method.lowercase(),
             path = testCase.path,
             expectedStatusCode = testCase.expectedStatusCode,
-            headers = testCase.headers.map { GenericParamContext(it.key, serializeParameterValue(it.value, jsonMapper)) },
-            pathParams = testCase.pathParams.map { (key, value) -> GenericParamContext(key, serializeParameterValue(value, jsonMapper)) },
-            queryParams = queryParams,
-            cookies = testCase.cookie.map { GenericParamContext(it.key, serializeParameterValue(it.value, jsonMapper)) },
-            requestBody = requestRendering?.body,
+            headers = testCase.headers.map { (key, value) -> paramContext(key, value) },
+            pathParams = testCase.pathParams.map { (key, value) -> paramContext(key, value) },
+            queryParams = testCase.queryParams.flatMap { (key, value) -> queryParamContexts(key, value) },
+            cookies = testCase.cookie.map { (key, value) -> paramContext(key, value) },
+            requestBody = requestBody?.body,
             requestBodyMediaType = requestBodyMediaType,
-            expectedResponseBody = responseAssertion.body,
+            expectedResponseBody = responseBody?.body,
             responseBodyMediaType = testCase.responseBodyMediaType,
-            assertJsonResponseBody = responseAssertion.assertJson,
-            requestBodyTodoComment = requestRendering?.manualComment,
-            responseAssertionTodoComment = responseAssertion.manualComment,
+            assertJsonResponseBody = responseBody?.assertJson == true,
+            requestBodyTodoComment = requestBody?.manualComment,
+            responseAssertionTodoComment = responseBody?.manualComment,
             needToComplete = testCase.needToComplete,
-            notes = notes,
+            notes = listOfNotNull(TODO_NOTE.takeIf { needsReview }, responseBody?.exampleComment),
             customVariables = options.templateVariables,
+            disabledReason = requestBody?.manualComment?.let {
+                escapeStringLiteral(
+                    "Request body for media type '${requestBodyMediaType ?: "unknown"}' needs manual serialization; " +
+                        "see the TODO in the method body"
+                )
+            },
         )
     }
 
+    /** A list becomes one parameter per item. */
+    private fun queryParamContexts(key: String, value: Any): List<GenericParamContext> = when (value) {
+        is ArrayNode -> value.map { paramContext(key, ExampleValueNormalizer.normalize(it) ?: "") }
+        is List<*> -> value.map { paramContext(key, it ?: "") }
+        else -> listOf(paramContext(key, value))
+    }
+
+    private fun paramContext(key: String, value: Any): GenericParamContext =
+        GenericParamContext(key, formatScalar(value) ?: jsonMapper.writeValueAsString(value))
+
     private fun generateMethodName(testCase: TestCase): String {
         val baseName = camelCaseName(testCase.name, false)
-        // Let templates define method naming through templateVariables
-        val methodPrefix = options.templateVariables["methodPrefix"] as? String ?: ""
-        val methodSuffix = options.templateVariables["methodSuffix"] as? String ?: ""
-        return methodPrefix + baseName + methodSuffix
+        return sanitizeMethodName(methodPrefix + baseName + methodSuffix)
     }
 
     private fun loadTemplate(templatePath: String): Mustache {
@@ -169,9 +214,7 @@ internal class TemplateArtifactGenerator(
             try {
                 if (customTemplateFile != null) {
                     log.debug("Loading custom template from: {}", customTemplateFile.absolutePath)
-                    val mf = DefaultMustacheFactory(File(options.customTemplateDir)).apply {
-                        objectHandler = ReflectionObjectHandler()
-                    }
+                    val mf = DefaultMustacheFactory(File(options.customTemplateDir))
                     mf.compile(templatePath)
                 } else {
                     // Load from the classpath
@@ -187,111 +230,12 @@ internal class TemplateArtifactGenerator(
             }
         }
     }
-}
 
-@Suppress("ComplexCondition")
-private fun camelCaseName(input: String?, capitalizeFirst: Boolean): String {
-    if (input.isNullOrEmpty()) return "test"
-    val result = StringBuilder()
-    var capitalizeNext = capitalizeFirst
-
-    for (c in input.toCharArray()) {
-        if (!c.isLetterOrDigit()) {
-            capitalizeNext = true
-        } else if (capitalizeNext) {
-            result.append(c.uppercaseChar())
-            capitalizeNext = false
-        } else {
-            result.append(c)
-        }
+    private companion object {
+        private const val TEMPLATE_WRITE_BUFFER_SIZE = 32 * 1024
+        private const val TODO_NOTE = "TODO: Review this generated case before relying on it as a fully automated test."
+        private const val COLLISION_ADVICE =
+            "Rename one operationId, or add {{className}} to outputFileNamePattern if it is missing there."
+        private val log = LoggerFactory.getLogger(TemplateArtifactGenerator::class.java)
     }
-
-    if (!capitalizeFirst && result.isNotEmpty()) {
-        result.setCharAt(0, result[0].lowercaseChar())
-    }
-
-    return result.toString()
-}
-
-private data class RequestBodyRendering(
-    val body: GenericBodyContext,
-    val manualComment: String? = null,
-)
-
-private data class ResponseAssertionPlan(
-    val body: GenericBodyContext?,
-    val assertJson: Boolean,
-    val manualComment: String? = null,
-)
-
-private fun createRequestBodyRendering(
-    body: Any,
-    mediaType: String?,
-    jsonMapper: ObjectMapper,
-): RequestBodyRendering {
-    if (isJsonLikeMediaType(mediaType)) {
-        return RequestBodyRendering(
-            body = GenericBodyContext(rawBody = jsonMapper.writeValueAsString(body), body = body),
-        )
-    }
-
-    return when (body) {
-        is String, is Number, is Boolean, is Char -> RequestBodyRendering(
-            body = GenericBodyContext(rawBody = body.toString(), body = body),
-        )
-
-        else -> RequestBodyRendering(
-            body = GenericBodyContext(rawBody = "", body = body),
-            manualComment = "TODO: Manual request body serialization required for media type '${mediaType ?: "unknown"}'. " +
-                "Replace the placeholder body before using this test.",
-        )
-    }
-}
-
-private fun createResponseAssertionPlan(
-    body: Any?,
-    mediaType: String?,
-    jsonMapper: ObjectMapper,
-): ResponseAssertionPlan {
-    if (body == null) {
-        return ResponseAssertionPlan(body = null, assertJson = false)
-    }
-
-    if (isJsonLikeMediaType(mediaType)) {
-        return ResponseAssertionPlan(
-            body = GenericBodyContext(rawBody = jsonMapper.writeValueAsString(body), body = body),
-            assertJson = true,
-        )
-    }
-
-    val previewBody = when (body) {
-        is String, is Number, is Boolean, is Char -> body.toString()
-        else -> jsonMapper.writeValueAsString(body)
-    }
-
-    return ResponseAssertionPlan(
-        body = GenericBodyContext(rawBody = previewBody, body = body),
-        assertJson = false,
-        manualComment = "TODO: Manual response assertion required for media type '${mediaType ?: "unknown"}'. Expected body preview is provided below.",
-    )
-}
-
-private fun serializeParameterValue(value: Any, jsonMapper: ObjectMapper): String {
-    return when (value) {
-        is String -> value
-        is Number, is Boolean, is Char -> value.toString()
-        else -> jsonMapper.writeValueAsString(value)
-    }
-}
-
-private fun isJsonLikeMediaType(mediaType: String?): Boolean {
-    val normalized = mediaType
-        ?.substringBefore(';')
-        ?.trim()
-        ?.lowercase()
-
-    return normalized == null ||
-        normalized == "application/json" ||
-        normalized == "text/json" ||
-        normalized.endsWith("+json")
 }

@@ -147,6 +147,13 @@ class TestGenerationSettingsTest {
         }
 
         @Test
+        @DisplayName("should default responseAssertion to STATUS and parse EXACT")
+        fun shouldParseResponseAssertion() {
+            assertThat(TestGenerationSettings.fromMap(emptyMap()).responseAssertion).isEqualTo(ResponseAssertion.STATUS)
+            assertThat(TestGenerationSettings.fromMap(mapOf("responseAssertion" to "EXACT")).responseAssertion).isEqualTo(ResponseAssertion.EXACT)
+        }
+
+        @Test
         @DisplayName("should parse includeValidCase as true")
         fun shouldParseIncludeValidCaseTrue() {
             val map = mapOf("includeValidCase" to true)
@@ -305,8 +312,8 @@ class TestGenerationSettingsTest {
         }
 
         @Test
-        @DisplayName("should ignore patternGeneration (feature module config) in core settings")
-        fun shouldIgnorePatternGenerationInCoreSettings() {
+        @DisplayName("should reject module keys that no extractor removed (patternGeneration) in core settings")
+        fun shouldRejectUnclaimedPatternGenerationInCoreSettings() {
             val map = mapOf(
                 "patternGeneration" to mapOf(
                     "defaultMinLength" to 10,
@@ -315,19 +322,9 @@ class TestGenerationSettingsTest {
                 )
             )
 
-            val settings = TestGenerationSettings.fromMap(map)
-
-            assertThat(settings).usingRecursiveComparison().isEqualTo(TestGenerationSettings())
-        }
-
-        @Test
-        @DisplayName("should ignore invalid patternGeneration type (feature module config) in core settings")
-        fun shouldIgnoreInvalidPatternGenerationTypeInCoreSettings() {
-            val map = mapOf("patternGeneration" to "not-a-map")
-
-            val settings = TestGenerationSettings.fromMap(map)
-
-            assertThat(settings).usingRecursiveComparison().isEqualTo(TestGenerationSettings())
+            assertThatThrownBy { TestGenerationSettings.fromMap(map) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage("Unknown testGenerationSettings keys: [patternGeneration]. Known keys: $KNOWN_SETTINGS_KEYS")
         }
 
         @Test
@@ -357,16 +354,16 @@ class TestGenerationSettingsTest {
         }
 
         @Test
-        @DisplayName("should ignore unknown keys")
-        fun shouldIgnoreUnknownKeys() {
+        @DisplayName("should reject unknown keys")
+        fun shouldRejectUnknownKeys() {
             val map = mapOf(
                 "unknownKey" to "someValue",
                 "maxSchemaDepth" to 5
             )
 
-            val settings = TestGenerationSettings.fromMap(map)
-
-            assertThat(settings.maxSchemaDepth).isEqualTo(5)
+            assertThatThrownBy { TestGenerationSettings.fromMap(map) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage("Unknown testGenerationSettings keys: [unknownKey]. Known keys: $KNOWN_SETTINGS_KEYS")
         }
 
         @Test
@@ -549,3 +546,7 @@ class TestGenerationSettingsTest {
     }
 }
 
+private const val KNOWN_SETTINGS_KEYS: String =
+    "[errorMode, exampleValues, ignoreAuthValidationRules, ignoreSchemaValidationRules, ignoreTestCases, includeOperations, " +
+        "includeValidCase, maxErrors, maxMergedSchemaDepth, maxSchemaCombinations, maxSchemaDepth, maxTestCasesPerOperation, " +
+        "overrideBasicTestData, responseAssertion, validSecurityValues]"

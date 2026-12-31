@@ -1,4 +1,6 @@
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.services.BuildService
@@ -13,11 +15,15 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import org.jetbrains.dokka.gradle.tasks.DokkaGeneratePublicationTask
-import java.time.LocalDate.now
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.zip.GZIPOutputStream
 import javax.inject.Inject
 
 plugins {
     base
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.spring) apply false
     alias(libs.plugins.dokka)
     alias(libs.plugins.dependency.versions)
 }
@@ -235,47 +241,91 @@ tasks.register<Exec>("docsServe") {
     )
 }
 
-tasks.register("generateDokkaSitemap") {
+abstract class GenerateDokkaSitemap : DefaultTask() {
+    @get:Input
+    abstract val siteUrl: Property<String>
+
+    @get:Internal
+    abstract val siteDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val siteRoot = siteDir.get().asFile
+        val sitemapFile = siteRoot.resolve("sitemap.xml")
+        if (!sitemapFile.isFile) {
+            throw GradleException("Missing ${sitemapFile.path}; run docsBuild before generateDokkaSitemap.")
+        }
+        val apiDir = siteRoot.resolve("api")
+        if (!apiDir.isDirectory) {
+            throw GradleException("Missing ${apiDir.path}; run dokkaHtmlAll and docsBuild before generateDokkaSitemap.")
+        }
+
+        val baseUrl = siteUrl.get().trimEnd('/')
+        val dokkaUrls = apiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "html" && it.name != "navigation.html" }
+            .map { file ->
+                val rel = file.relativeTo(siteRoot).invariantSeparatorsPath
+                val urlPath = if (file.name == "index.html") rel.removeSuffix("index.html") else rel.removeSuffix(".html")
+                "$baseUrl/$urlPath"
+            }
+            .sorted()
+            .distinct()
+            .toList()
+        if (dokkaUrls.isEmpty()) {
+            throw GradleException("No Dokka HTML pages found in ${apiDir.path}.")
+        }
+
+        val existingApiUrl = Regex(
+            """\s*<url>\s*<loc>${Regex.escape("$baseUrl/api")}(?:/[^<]*)?</loc>.*?</url>""",
+            setOf(RegexOption.DOT_MATCHES_ALL),
+        )
+        val cleaned = sitemapFile.readText(Charsets.UTF_8).replace(existingApiUrl, "")
+        val closingIndex = cleaned.lastIndexOf("</urlset>")
+        if (closingIndex < 0) {
+            throw GradleException("Malformed ${sitemapFile.path}: missing </urlset>.")
+        }
+
+        val lastmod = LocalDate.now(ZoneOffset.UTC).toString()
+        val dokkaEntries = dokkaUrls.joinToString("\n") { loc ->
+            """    <url>
+         <loc>${escapeXml(loc)}</loc>
+         <lastmod>$lastmod</lastmod>
+    </url>"""
+        }
+        val merged = "${cleaned.substring(0, closingIndex).trimEnd()}\n$dokkaEntries\n</urlset>\n"
+        sitemapFile.writeText(merged, Charsets.UTF_8)
+        GZIPOutputStream(siteRoot.resolve("sitemap.xml.gz").outputStream()).use { gzip ->
+            gzip.write(merged.toByteArray(Charsets.UTF_8))
+        }
+        println("Added ${dokkaUrls.size} Dokka pages to sitemap.xml and sitemap.xml.gz")
+    }
+
+    private fun escapeXml(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
+}
+
+tasks.register<GenerateDokkaSitemap>("generateDokkaSitemap") {
     group = "documentation"
     description = "Generate sitemap entries for Dokka API docs and merge with MkDocs sitemap."
     dependsOn("docsBuild")
+    siteUrl.set("https://docs.galushko.art/openapi-test-generator")
+    siteDir.set(layout.buildDirectory.dir("docs-site"))
+}
 
-    val siteUrl = "https://docs.galushko.art/openapi-test-generator"
-    val docsOutputDir = layout.buildDirectory.dir("docs-site")
-
-    doLast {
-        val sitemapFile = docsOutputDir.get().file("sitemap.xml").asFile
-        val originalContent = sitemapFile.readText()
-
-        // Find all HTML files in api/ directory
-        val apiDir = docsOutputDir.get().dir("api").asFile
-        val htmlFiles = apiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "html" }
-            .map {
-                it.relativeTo(docsOutputDir.get().asFile).path.replace("\\", "/").removeSuffix("index.html").removeSuffix(".html")
-            }.toList()
-
-        // Generate sitemap entries for Dokka pages
-        val dokkaEntries = htmlFiles.joinToString("\n") { path ->
-            """  <url>
-    <loc>$siteUrl/$path</loc>
-    <lastmod>${now()}</lastmod>
-  </url>"""
-        }
-
-        // Insert before closing </urlset>
-        val mergedContent = originalContent.replace(
-            "</urlset>",
-            "$dokkaEntries\n</urlset>",
-        )
-
-        sitemapFile.writeText(mergedContent)
-        println("Added ${htmlFiles.size} Dokka pages to sitemap.xml")
-    }
+tasks.register<Sync>("docsStageCloudflare") {
+    group = "documentation"
+    description = "Stage the documentation site under build/docs-public/openapi-test-generator for Cloudflare."
+    dependsOn("generateDokkaSitemap")
+    from(layout.buildDirectory.dir("docs-site"))
+    into(layout.buildDirectory.dir("docs-public/openapi-test-generator"))
 }
 
 tasks.register("docsFullBuild") {
     group = "documentation"
-    description = "Build documentation site with complete sitemap including Dokka API docs."
-    dependsOn("generateDokkaSitemap")
+    description = "Build documentation site with complete Dokka sitemap and Cloudflare asset layout."
+    dependsOn("docsStageCloudflare")
 }

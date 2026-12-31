@@ -32,6 +32,12 @@ dependencies {
 application {
     applicationName = "openapi-testgen"
     mainClass = "art.galushko.openapi.testgen.cli.MainKt"
+    // Short-lived CLI invocations spend more time in C2 JIT compilation than execution;
+    // C1-only compilation cuts cold JVM startup and small/medium spec runtime by ~25%.
+    applicationDefaultJvmArgs = listOf(
+        "-XX:+IgnoreUnrecognizedVMOptions",
+        "-XX:TieredStopAtLevel=1",
+    )
 }
 
 tasks.test {
@@ -89,6 +95,13 @@ tasks.shadowJar {
     }
 
     // Merge service files for SLF4J, Jackson, etc.
+    // Shadow 9.5+ requires non-EXCLUDE duplicatesStrategy on matched entries so transformers see duplicates.
+    filesMatching("META-INF/services/**") {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
+    filesMatching("META-INF/*.kotlin_module") {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
     mergeServiceFiles()
 
     // Relocate dependencies to avoid classpath conflicts
@@ -134,13 +147,20 @@ fun Test.configureBaseSmokeTest(descriptionSuffix: String) {
 }
 
 fun Test.dependsOnFatJar() {
+    val fatJarFile = tasks.shadowJar.flatMap { it.archiveFile }
     dependsOn(tasks.shadowJar)
-    // Pass the path as a system property
-    environment("TEST_FATJAR_PATH", tasks.shadowJar.flatMap { it.archiveFile }.get().asFile.absolutePath)
+    inputs.file(fatJarFile)
+        .withPropertyName("fatJar")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // Pass the path as an environment variable
+    environment("TEST_FATJAR_PATH", fatJarFile.get().asFile.absolutePath)
 }
 
 fun Test.dependsOnNative() {
     dependsOn(tasks.named("nativeCompile"))
+    inputs.file(nativeBinaryFile)
+        .withPropertyName("nativeBinary")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     environment("TEST_NATIVE_PATH", nativeBinaryFile.get().asFile.absolutePath)
 }
 
@@ -270,7 +290,7 @@ tasks.register("regenerateNativeImageConfig") {
                     "--generator", "template",
                     "--setting", "validSecurityValues.ApiKeyAuth=test-api-key",
                     "--generator-option", "templateSet=restassured-java",
-                    "--generator-option", "package=com.example.test",
+                    "--generator-option", "templateVariables.package=com.example.test",
                 )
             }
         }

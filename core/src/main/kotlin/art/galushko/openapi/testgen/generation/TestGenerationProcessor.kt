@@ -29,6 +29,7 @@ internal class TestGenerationProcessor(
 
         validateConfig(openAPI)
 
+        val operationNames = OperationNames.of(openAPI)
         val pathsToProcess = filterPaths(openAPI)
 
         for ((path, pathItem) in pathsToProcess.entries) {
@@ -42,6 +43,7 @@ internal class TestGenerationProcessor(
                     path = path,
                     httpMethod = httpMethod,
                     operation = operation,
+                    operationNames = operationNames,
                     generationReportBuilder = generationReportBuilder
                 )
 
@@ -113,17 +115,20 @@ internal class TestGenerationProcessor(
         path: String,
         httpMethod: PathItem.HttpMethod,
         operation: Operation,
+        operationNames: OperationNames,
         generationReportBuilder: GenerationReportBuilder
     ): GenerationReport? {
         val ignoredTestCaseNames = ignoreHandler.getIgnoredTestCaseNames(path, httpMethod.name)
         val operationInfo = OperationInfo(operation.operationId, path, httpMethod.name)
 
+        fun named(suite: TestSuite): TestSuite = suite.copy(operationName = operationNames.nameOf(path, httpMethod, suite.operationName))
+
         return when (val outcome = testSuiteGenerator.generateTestSuite(openAPI, path, httpMethod.name, operation)) {
             is Outcome.Success -> {
-                handleSuccessOutcome(outcome, ignoredTestCaseNames, operationInfo, generationReportBuilder)
+                handleSuccessOutcome(outcome.copy(value = named(outcome.value)), ignoredTestCaseNames, operationInfo, generationReportBuilder)
             }
             is Outcome.PartialSuccess -> {
-                handlePartialSuccessOutcome(outcome, ignoredTestCaseNames, operationInfo, generationReportBuilder)
+                handlePartialSuccessOutcome(outcome.copy(value = named(outcome.value)), ignoredTestCaseNames, operationInfo, generationReportBuilder)
             }
             is Outcome.Failure -> {
                 generationReportBuilder.recordFailure(outcome.errors, operationInfo)

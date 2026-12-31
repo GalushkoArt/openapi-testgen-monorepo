@@ -1,131 +1,53 @@
 ---
-description: Reference catalog listing all built-in providers with their execution order, expected status codes, budget settings, and extension points.
+description: Catalog of built-in test case providers covering execution order, parameter and body schema resolution, status codes, filtering, and budget handling.
 ---
 
 # Providers
 
-## Overview
-Providers generate negative test cases for a single OpenAPI operation. Each provider receives a
-`TestGenerationContext` that includes the parsed spec, the current operation, and a baseline valid
-`TestCase`. Provider execution is orchestrated by `ProviderOrchestrator` and merged via
-`OutcomeAggregator` (see [architecture](../../concepts/architecture.md)).
+Providers generate negative test cases for a single OpenAPI operation using `TestGenerationContext` (the parsed spec, current operation, and baseline valid `TestCase`). `ProviderOrchestrator` runs providers inside `runProviderSafely`, and `OutcomeAggregator` merges their outcomes.
 
-For core entry points and extension context, see the [core module](../../modules/core.md).
-For provider interfaces and extension points, see the [Test providers SPI](../spi.md#test-providers).
-For user-facing configuration (ignore rules, budgets), see [YAML config](../../how-to/configuration.md#yaml-configuration).
+## Execution order
 
-Providers operate at two levels:
-- Operation-level providers decide which OpenAPI element to target (parameters, request body, auth).
-- Element-level providers (parameter/request body) apply rules to build invalid values.
-
-All providers are executed inside `runProviderSafely`, which converts exceptions (including
-`BudgetExceededException`) into `Outcome.Failure` results with error context.
-
-## Default execution order
-The default order is defined in `TestGeneratorConfigurer.createTestSuiteGenerator`:
+`TestGeneratorConfigurer.createTestSuiteGenerator` runs operation providers in fixed order for deterministic output:
 
 1. `AuthTestCaseProviderForOperation`
 2. `ParameterTestCaseProviderForOperation`
 3. `RequestBodyTestCaseProviderForOperation`
 
-The order matters for deterministic output ordering in generated test suites.
-
 ## Provider catalog
 
 ### Operation-level providers
-- `AuthTestCaseProviderForOperation`
-  - Applies ordered `AuthValidationRule` instances to generate auth-negative cases.
-  - Skips when neither the operation nor the root OpenAPI document defines security.
-  - Expected status codes: 401/403 from built-in auth rules.
 
-- `ParameterTestCaseProviderForOperation`
-  - Iterates over operation parameters and invokes parameter providers for each.
-  - Merges outcomes across parameters and providers.
-  - Built-in providers generate `expectedStatusCode = 400` cases.
+| Provider | Scope | Status |
+|---|---|---|
+| `AuthTestCaseProviderForOperation` | Applies ordered `AuthValidationRule` instances when operation or root security exists. | 401 / 403 |
+| `ParameterTestCaseProviderForOperation` | Iterates operation parameters and delegates to parameter providers. | 400 |
+| `RequestBodyTestCaseProviderForOperation` | Delegates to request-body providers when content exists after dereference. | 400 |
 
-- `RequestBodyTestCaseProviderForOperation`
-  - Applies request-body providers to the operation request body when present.
-  - Skips when request body is missing or content is empty after dereference.
-  - Built-in providers generate `expectedStatusCode = 400` cases.
+### Parameter and request-body providers
 
-### Parameter providers
-- `MissedRequiredParameterTestProvider`
-  - Generates a case that omits a required query/header/cookie parameter.
-  - Path parameters are excluded (always required by design).
-  - **Applies to Headers:** Required non-security header parameters (e.g., `X-Request-ID`, `X-Correlation-ID`)
-  - **Does NOT apply to:** Security scheme headers (handled by `AuthTestCaseProviderForOperation`)
-  - **Test Case Pattern:** `Missed Required {Location} Parameter {name}`
-  - **Expected Status Code:** 400
-  - **Example Output:**
-    ```json
-    {
-      "name": "Missed Required Header Parameter X-Request-ID",
-      "expectedStatusCode": 400,
-      "rule": "art.galushko.openapi.testgen.providers.parameter.MissedRequiredParameterTestProvider"
-    }
-    ```
-  - **See also:** [Query Parameter Validation Tests](../../how-to/negative-testing.md#query-parameters), [Header Parameter Validation Tests](../../how-to/negative-testing.md#header-parameters)
+| Provider | Case name pattern | Status | Behavior |
+|---|---|---|---|
+| `MissedRequiredParameterTestProvider` | `Missed Required {Location} Parameter {name}` | 400 | Omits a required query, header (non-security), or cookie parameter. Skips path parameters. |
+| `ParameterSchemaValidationTestProvider` | `Invalid {Location} {name} parameter: {rule}` | 400 | Applies schema rules to `parameter.schema` (falls back to first `parameter.content` schema; logs a warning and uses `schema` if both exist). |
+| `MissedRequiredRequestBodyTestProvider` | `Required Request Body is missing` | 400 | Omits the body when `requestBody.required: true`. |
+| `RequestBodySchemaValidationTestProvider` | `Incorrect Request Body: {rule}` or `Incorrect Request Body (<mediaType>): {rule}` | 400 | Applies schema rules to all supported media types with schemas. Includes `(<mediaType>)` when several are supported. |
 
-- `ParameterSchemaValidationTestProvider`
-  - Applies schema validation rules to parameter schemas (including composed schemas).
-  - Resolves parameter schema from `parameter.schema`; if absent, falls back to the first `parameter.content` media type with a schema.
-  - When both `schema` and `content` are defined, logs a warning and uses only `schema`.
-  - Supports query/path/header/cookie parameters.
-  - **See also:** [Path Parameter Validation Tests](../../how-to/negative-testing.md#path-parameters), [Query Parameter Validation Tests](../../how-to/negative-testing.md#query-parameters), [Header Parameter Validation Tests](../../how-to/negative-testing.md#header-parameters)
+Supported request-body media types are `application/json`, `text/json`, `application/jwt`, `application/xml`, `text/xml`, `application/yaml`, `application/x-www-form-urlencoded`, and `+json`, `+jwt`, and `+xml` suffixes. Unsupported media types are skipped with a warning.
 
-### Request body providers
-- `MissedRequiredRequestBodyTestProvider`
-  - Generates a case with a missing required request body.
-  - **Test Case Name:** `Required Request Body is missing`
-  - **Expected Status Code:** 400
-  - **Applies When:** `requestBody.required: true`
-  - **See also:** [Request Body Schema Tests](../../how-to/negative-testing.md#request-body-schema)
+After all providers finish for an operation, `TestCaseIdentity` removes cases whose request and expectations duplicate an earlier case, and appends `#2` suffixes to any remaining display-name collisions.
 
-- `RequestBodySchemaValidationTestProvider`
-  - Applies schema validation rules to the request body schema.
-  - Processes all supported request-body media types with schemas and deduplicates identical generated cases.
-  - Supported media types include `application/json`, `text/json`, `application/jwt`, `application/xml`, `text/xml`,
-    `application/x-www-form-urlencoded`, and `+json` / `+jwt` / `+xml` suffixes.
-  - Unsupported media types are skipped and logged as warnings.
-  - **Test Case Pattern:** `Incorrect Request Body: {rule description}`
-  - **Expected Status Code:** 400
-  - **Applies When:** Request body has a supported media type and schema constraints
-  - **See also:** [Request Body Schema Tests](../../how-to/negative-testing.md#request-body-schema)
+## Filtering and budgets
 
-## Status codes by provider and rule
+- `includeOperations` and path-level or method-level `ignoreTestCases` filter operations before generation (`TestGenerationProcessor`).
+- `ignoreSchemaValidationRules` and `ignoreAuthValidationRules` filter rule lists before providers run.
+- Test-case-name entries in `ignoreTestCases` filter cases after suite assembly (`IgnoreConfigHandler`).
+- `maxSchemaCombinations` is shared across one operation (`CombinationBudget`); overruns convert to `Outcome.Failure` inside `runProviderSafely`.
+- `maxSchemaDepth` stops deeper composed-rule recursion without throwing.
+- `maxTestCasesPerOperation` is checked before deduplication by `TestCaseBudgetValidator` inside `DefaultTestSuiteGenerator`, which converts `BudgetExceededException` into a structured `GenerationError` and continues remaining operations per `errorMode`.
 
-| Provider / Rule | Test scenario | Expected status |
-|-----------------|---------------|-----------------|
-| `MissedRequiredParameterTestProvider` | Missing required query/header/cookie parameter | 400 |
-| `ParameterSchemaValidationTestProvider` | Invalid parameter value (wrong type, out of range, bad format) | 400 |
-| `MissedRequiredRequestBodyTestProvider` | Missing required request body | 400 |
-| `RequestBodySchemaValidationTestProvider` | Request body schema violation (missing property, bad value) | 400 |
-| `AllSecurityMissedAuthValidationRule` | No security credentials provided | 401 |
-| `MissingSecurityValuesAuthValidationRule` | One or more required security schemes missing | 401 |
-| `InvalidSecurityValuesAuthValidationRule` | Invalid security credential value | 401 |
-| `InsufficientScopesAuthValidationRule` | Insufficient OAuth2/OpenID scopes | 403 |
-| `IncorrectScopesAuthValidationRule` | Invalid OAuth2/OpenID scopes | 403 |
+## Related docs
 
-For scenario-specific guides, see [negative testing](../../how-to/negative-testing.md).
-
-## Ignore settings
-- `TestGenerationSettings.ignoreSchemaValidationRules` and `ignoreAuthValidationRules` filter the
-  rule lists before providers run.
-- `TestGenerationSettings.includeOperations` filters paths/methods before generation via
-  `IncludeOperationsHandler` in `TestGenerationProcessor`.
-- `TestGenerationSettings.ignoreTestCases` filters test cases after suite assembly via
-  `IgnoreConfigHandler` (path/method/test-case-level filters).
-
-## Budget and error handling
-- `maxSchemaCombinations` limits composed-schema expansion via `CombinationBudget`.
-- `maxSchemaDepth` limits recursion for composed rules (array/object traversal).
-- When provider-level budgets are exceeded, providers return `Outcome.Failure` with a
-  `GenerationError` rather than throwing.
-- `maxTestCasesPerOperation` is enforced by `TestCaseBudgetValidator` in the generator layer and
-  throws `BudgetExceededException`.
-
-## Extension points
-Providers are wired explicitly in `TestGeneratorConfigurer`. To add, remove, or reorder providers,
-implement a custom `TestSuiteGenerator` or supply an alternative wiring layer in a custom engine.
-Rules remain the primary extension point via `TestGenerationModule.extraSimpleSchemaRules` and
-`extraAuthRules`.
+- [Rules catalog](rules-catalog.md)
+- [Core SPI](../spi.md#test-providers)
+- [Negative testing](../../how-to/negative-testing.md)

@@ -1,14 +1,19 @@
 package art.galushko.openapi.testgen.example.openapi
 
+import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorFactory
+import art.galushko.openapi.testgen.example.config.ExampleValueSettings
 import art.galushko.openapi.testgen.example.util.CombinationBudget
 import art.galushko.openapi.testgen.model.error.BudgetExceededException
 import art.galushko.openapi.testgen.model.error.ErrorContext
+import com.fasterxml.jackson.databind.node.TextNode
 import io.qameta.allure.Epic
 import io.qameta.allure.Feature
 import io.swagger.v3.oas.models.Components
 import io.swagger.v3.oas.models.OpenAPI
 import io.swagger.v3.oas.models.SpecVersion
 import io.swagger.v3.oas.models.media.ArraySchema
+import io.swagger.v3.oas.models.media.BinarySchema
+import io.swagger.v3.oas.models.media.ByteArraySchema
 import io.swagger.v3.oas.models.media.ComposedSchema
 import io.swagger.v3.oas.models.media.DateTimeSchema
 import io.swagger.v3.oas.models.media.JsonSchema
@@ -20,14 +25,18 @@ import io.swagger.v3.oas.models.media.StringSchema
 import io.swagger.v3.oas.models.media.XML
 import org.assertj.core.api.Assertions.*
 import org.junit.jupiter.api.DisplayName
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
 import java.math.BigDecimal
 import java.time.OffsetDateTime
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.stream.Stream
 
 @Epic("Example Value Generation")
@@ -747,6 +756,17 @@ class SchemaMergerTest {
         }
 
         @Test
+        @DisplayName("should use first const that fits the type of the source")
+        fun shouldUseFirstConstThatFitsSourceType() {
+            val source = NumberSchema()
+            val inputs = listOf("text", "7", "8").map { value -> Schema<Any>().apply { setConst(value) } }
+
+            val merged = merger.merge(source, inputs, 0, mutableSetOf(), ::resolver)
+
+            assertThat(merged.const).isEqualTo(BigDecimal(7))
+        }
+
+        @Test
         @DisplayName("should use first pattern when source has none")
         fun shouldUseFirstPatternWhenSourceHasNone() {
             val source = StringSchema().apply { specVersion = SpecVersion.V30 }
@@ -1294,6 +1314,29 @@ class SchemaMergerTest {
 
             assertThat(combinations).isEmpty()
         }
+
+        @Test
+        @DisplayName("should list every oneOf branch of an anyOf branch before the next anyOf branch")
+        fun shouldKeepAnyOfMajorOrder() {
+            val (one, two) = List(2) { index -> StringSchema().minLength(index) }
+            val (a, b) = List(2) { index -> StringSchema().maxLength(index) }
+            val schema = ComposedSchema().oneOf(listOf(one, two)).anyOf(listOf(a, b))
+
+            val combinations = merger.getOneOfAnyOfCombinations(schema, mutableSetOf())
+
+            assertThat(combinations).containsExactly(listOf(a, one), listOf(a, two), listOf(b, one), listOf(b, two))
+        }
+
+        @Test
+        @DisplayName("should return one empty combination when all anyOf refs are visited and there is no oneOf")
+        fun shouldReturnEmptyCombinationWhenAllAnyOfRefsAreVisited() {
+            val visited = "#/components/schemas/Visited"
+            val schema = ComposedSchema().anyOf(listOf(Schema<Any>().`$ref`(visited)))
+
+            val combinations = merger.getOneOfAnyOfCombinations(schema, mutableSetOf(visited))
+
+            assertThat(combinations).containsExactly(emptyList())
+        }
     }
 
     @Nested
@@ -1532,6 +1575,727 @@ class SchemaMergerTest {
             // When merging with empty list, should return a target based on source
             assertThat(merged.description).isEqualTo("test description")
             assertThat(merged).isNotNull
+        }
+    }
+
+    @Nested
+    @DisplayName("Union branch stripping and parent constraints")
+    inner class UnionBranchTests {
+        private val merger = SchemaMerger()
+
+        @Test
+        @DisplayName("withoutUnionBranches returns the same instance when nothing needs stripping")
+        fun returnsSameInstanceWithoutUnions() {
+            val schema = StringSchema().maxLength(5).allOf(listOf(StringSchema().minLength(1)))
+
+            assertThat(merger.withoutUnionBranches(schema)).isSameAs(schema)
+        }
+
+        @Test
+        @DisplayName("withoutUnionBranches removes multi-branch oneOf/anyOf and keeps the parent's own constraints")
+        fun stripsTopLevelUnions() {
+            val schema = StringSchema().maxLength(5)
+                .oneOf(listOf(StringSchema().minLength(2), StringSchema().minLength(3)))
+                .anyOf(listOf(StringSchema().pattern("a"), StringSchema().pattern("b")))
+
+            val stripped = merger.withoutUnionBranches(schema)
+
+            assertThat(stripped).isNotSameAs(schema)
+            assertThat(stripped.oneOf).isNull()
+            assertThat(stripped.anyOf).isNull()
+            assertThat(stripped.maxLength).isEqualTo(5)
+            assertThat(stripped.type).isEqualTo("string")
+            assertThat(schema.oneOf).hasSize(2)
+        }
+
+        @Test
+        @DisplayName("withoutUnionBranches keeps a single-branch oneOf (it is a conjunction)")
+        fun keepsSingleBranch() {
+            val schema = StringSchema().oneOf(listOf(StringSchema().minLength(2)))
+
+            assertThat(merger.withoutUnionBranches(schema)).isSameAs(schema)
+        }
+
+        @Test
+        @DisplayName("withoutUnionBranches strips unions inside allOf conjuncts and keeps untouched conjuncts by identity")
+        fun stripsNestedUnionsInsideAllOf() {
+            val plainConjunct = StringSchema().maxLength(9)
+            val unionConjunct = StringSchema().anyOf(listOf(StringSchema().minLength(1), StringSchema().minLength(2)))
+            val schema = Schema<Any>().allOf(listOf(plainConjunct, unionConjunct))
+
+            val stripped = merger.withoutUnionBranches(schema)
+
+            assertThat(stripped).isNotSameAs(schema)
+            assertThat(stripped.allOf).hasSize(2)
+            assertThat(stripped.allOf[0]).isSameAs(plainConjunct)
+            assertThat(stripped.allOf[1].anyOf).isNull()
+            assertThat(unionConjunct.anyOf).hasSize(2)
+        }
+
+        @Test
+        @DisplayName("merge keeps the parent's scalar constraints when flattening")
+        fun mergeKeepsParentConstraints() {
+            val source = StringSchema().maxLength(5).title("Name").deprecated(true)
+            source.default = "abc"
+
+            val merged = merger.merge(source, listOf(StringSchema().minLength(2)), 0, mutableSetOf()) { it }
+
+            assertThat(merged.maxLength).isEqualTo(5)
+            assertThat(merged.minLength).isEqualTo(2)
+            assertThat(merged.title).isEqualTo("Name")
+            assertThat(merged.deprecated).isTrue()
+            assertThat(merged.default).isEqualTo("abc")
+        }
+
+        @Test
+        @DisplayName("withoutUnionBranches strips repeated shared union schemas consistently across a DAG")
+        fun stripsRepeatedSharedUnionInDag() {
+            val sharedUnion = StringSchema().oneOf(listOf(StringSchema().minLength(1), StringSchema().minLength(2)))
+            val schema = Schema<Any>().allOf(listOf(sharedUnion, sharedUnion))
+
+            val stripped = merger.withoutUnionBranches(schema)
+
+            assertThat(stripped).isNotSameAs(schema)
+            assertThat(stripped.allOf).hasSize(2)
+            assertThat(stripped.allOf[0].oneOf).isNull()
+            assertThat(stripped.allOf[1].oneOf).isNull()
+            assertThat(stripped.allOf[0]).isSameAs(stripped.allOf[1])
+        }
+
+        @Test
+        @DisplayName("withoutUnionBranches strips multi-branch axis while preserving singleton companion axis")
+        fun stripsOnlyMultiBranchAxis() {
+            val singletonAny = StringSchema().minLength(3)
+            val schema = StringSchema()
+                .oneOf(listOf(StringSchema().minLength(1), StringSchema().minLength(2)))
+                .anyOf(listOf(singletonAny))
+
+            val stripped = merger.withoutUnionBranches(schema)
+
+            assertThat(stripped.oneOf).isNull()
+            assertThat(stripped.anyOf).hasSize(1)
+        }
+
+        @Test
+        @DisplayName("mergeWithSubSchemas handles empty allOf alongside non-empty oneOf")
+        fun handlesEmptyAllOfWithNonEmptyOneOf() {
+            val schema = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                allOf = emptyList()
+                oneOf = listOf(StringSchema().minLength(4))
+            }
+
+            val merged = merger.mergeWithSubSchemas(schema, 0, mutableSetOf())
+
+            assertThat(merged.minLength).isEqualTo(4)
+        }
+
+        @Test
+        @DisplayName("getSchemaFlatCombinations charges the budget before materializing the Cartesian product")
+        fun budgetIsChargedBeforeProduct() {
+            val schema = Schema<Any>().oneOf(listOf(StringSchema().minLength(1), StringSchema().minLength(2), StringSchema().minLength(3)))
+            val budget = CombinationBudget(2, ErrorContext.Operation("/p", "GET", "op"))
+
+            assertThatThrownBy { merger.getSchemaFlatCombinations(schema, 0, mutableSetOf(), budget) }
+                .isInstanceOf(BudgetExceededException::class.java)
+        }
+
+        @Test
+        @DisplayName("getSchemaFlatCombinations enforces budget before materializing large oneOf x anyOf outer product")
+        fun budgetIsEnforcedBeforeLargeOuterUnionProduct() {
+            val oneOfBranches = List(600) { idx -> StringSchema().minLength(idx + 1) }
+            val anyOfBranches = List(600) { idx -> StringSchema().maxLength(idx + 1000) }
+            val schema = Schema<Any>().oneOf(oneOfBranches).anyOf(anyOfBranches)
+            val budget = CombinationBudget(1, ErrorContext.Operation("/p", "GET", "op"))
+
+            assertThatThrownBy { merger.getSchemaFlatCombinations(schema, 0, mutableSetOf(), budget) }
+                .isInstanceOf(BudgetExceededException::class.java)
+        }
+
+        @Test
+        @DisplayName("withoutUnionBranches is order-independent across shared schemas near maxMergedSchemaDepth")
+        fun withoutUnionBranchesIsOrderIndependentNearDepthCutoff() {
+            val limitedMerger = SchemaMerger(SchemaMergerOptions(maxMergedSchemaDepth = 2))
+            val union = StringSchema().oneOf(listOf(StringSchema().minLength(1), StringSchema().minLength(2)))
+            val common = Schema<Any>().allOf(listOf(union))
+            val via = Schema<Any>().allOf(listOf(common))
+
+            val viaFirst = limitedMerger.withoutUnionBranches(Schema<Any>().allOf(listOf(via, common)))
+            val commonFirst = limitedMerger.withoutUnionBranches(Schema<Any>().allOf(listOf(common, via)))
+
+            // Shallow `common` (depth 1 -> union at depth 2) is stripped in BOTH sibling orders
+            assertThat(viaFirst.allOf[1].allOf[0].oneOf).isNull()
+            assertThat(commonFirst.allOf[0].allOf[0].oneOf).isNull()
+            // Deep `via -> common` (union at depth 3 > 2) behaves identically in BOTH sibling orders
+            assertThat(viaFirst.allOf[0].allOf[0].allOf[0].oneOf)
+                .isEqualTo(commonFirst.allOf[1].allOf[0].allOf[0].oneOf)
+        }
+
+        @Test
+        @DisplayName("withoutUnionBranches strips multi-branch union inside singleton oneOf wrapper")
+        fun withoutUnionBranchesStripsNestedUnionInsideSingletonWrapper() {
+            val innerUnion = StringSchema().anyOf(listOf(StringSchema().maxLength(2), StringSchema().maxLength(10)))
+            val wrapped = Schema<Any>().oneOf(listOf(innerUnion))
+
+            val stripped = merger.withoutUnionBranches(wrapped)
+
+            assertThat(stripped.oneOf).hasSize(1)
+            assertThat(stripped.oneOf[0].anyOf).isNull()
+        }
+
+        @Test
+        @DisplayName("getSchemaFlatCombinations preserves oneOf constraints when allOf is empty")
+        fun flatCombinationsHandlesEmptyAllOfWithOneOf() {
+            val schema = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                allOf = emptyList()
+                oneOf = listOf(StringSchema().minLength(5))
+            }
+
+            val flat = merger.getSchemaFlatCombinations(schema, 0, mutableSetOf())
+
+            assertThat(flat).hasSize(1)
+            assertThat(flat[0].minLength).isEqualTo(5)
+        }
+
+        @Test
+        @DisplayName("merge combines multipleOf via LCM and merges exclusive bounds order-independently")
+        fun mergeCombinesMultipleOfAndExclusiveBoundsOrderIndependently() {
+            val strictGt10 = NumberSchema().minimum(BigDecimal.TEN).exclusiveMinimum(true).multipleOf(BigDecimal.valueOf(3))
+            val looseGe0 = NumberSchema().minimum(BigDecimal.ZERO).exclusiveMinimum(false).multipleOf(BigDecimal.valueOf(2))
+
+            val orderA = merger.merge(NumberSchema(), listOf(strictGt10, looseGe0), 0, mutableSetOf()) { it }
+            val orderB = merger.merge(NumberSchema(), listOf(looseGe0, strictGt10), 0, mutableSetOf()) { it }
+
+            assertThat(orderA.minimum).isEqualByComparingTo(BigDecimal.TEN)
+            assertThat(orderA.exclusiveMinimum).isTrue()
+            assertThat(orderA.multipleOf).isEqualByComparingTo(BigDecimal.valueOf(6))
+
+            assertThat(orderB.minimum).isEqualByComparingTo(BigDecimal.TEN)
+            assertThat(orderB.exclusiveMinimum).isTrue()
+            assertThat(orderB.multipleOf).isEqualByComparingTo(BigDecimal.valueOf(6))
+        }
+    }
+
+    @Nested
+    @DisplayName("additionalProperties, Setter Safety, and Value-Equivalence in Merge")
+    inner class AdditionalPropertiesAndMergeSafetyTests {
+
+        @Test
+        @DisplayName("withoutUnionBranches and getSchemaFlatCombinations preserve additionalProperties across all 4 states")
+        fun shouldPreserveAllFourAdditionalPropertiesStates() {
+            val apSchema = StringSchema().minLength(3)
+            val states: List<Any?> = listOf(null, true, false, apSchema)
+
+            for (state in states) {
+                val withUnion = ObjectSchema().apply {
+                    specVersion = SpecVersion.V30
+                    additionalProperties = state
+                    oneOf = listOf(
+                        ObjectSchema().apply { addProperty("a", StringSchema()) },
+                        ObjectSchema().apply { addProperty("b", NumberSchema()) },
+                    )
+                }
+
+                val stripped = merger.withoutUnionBranches(withUnion)
+                assertThat(stripped).isInstanceOf(ObjectSchema::class.java)
+                assertThat(stripped.oneOf).isNull()
+                if (state is Schema<*>) {
+                    assertThat(stripped.additionalProperties).isSameAs(state)
+                } else {
+                    assertThat(stripped.additionalProperties).isEqualTo(state)
+                }
+
+                val flat = merger.getSchemaFlatCombinations(withUnion)
+                assertThat(flat).hasSize(2)
+                for (combo in flat) {
+                    if (state is Schema<*>) {
+                        assertThat(combo.additionalProperties).isSameAs(state)
+                    } else {
+                        assertThat(combo.additionalProperties).isEqualTo(state)
+                    }
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("merge deduplicates equivalent additionalProperties schemas without redundant allOf")
+        fun shouldDeduplicateEquivalentAdditionalPropertiesSchemas() {
+            val source = MapSchema().apply { specVersion = SpecVersion.V30 }
+            val a = MapSchema().apply { additionalProperties = StringSchema().minLength(2) }
+            val b = MapSchema().apply { additionalProperties = StringSchema().minLength(2) }
+
+            val merged = merger.merge(source, listOf(a, b), 0, mutableSetOf(), ::resolver)
+
+            assertThat(merged.additionalProperties).isInstanceOf(StringSchema::class.java)
+            assertThat(merged.additionalProperties).isNotInstanceOf(ComposedSchema::class.java)
+        }
+
+        @Test
+        @DisplayName("merge preserves JsonSchema string example/default/const without coercing via types")
+        fun shouldPreserveJsonSchemaValuesAndFlagsInMerge() {
+            val source = JsonSchema().apply {
+                specVersion = SpecVersion.V31
+                example = "true"
+                default = "false"
+                setConst("true")
+                types = linkedSetOf("boolean")
+            }
+            val inc = JsonSchema().apply {
+                specVersion = SpecVersion.V31
+                types = linkedSetOf("boolean", "null")
+                description = "extra"
+            }
+
+            val merged = merger.merge(source, listOf(inc), 0, mutableSetOf(), ::resolver) as JsonSchema
+
+            assertThat(merged.example).isEqualTo("true")
+            assertThat(merged.default).isEqualTo("false")
+            assertThat(merged.const).isEqualTo("true")
+            assertThat(merged.types).containsExactly("boolean")
+            assertThat(merged.exampleSetFlag).isTrue()
+            assertThat(merged.defaultSetFlag).isTrue()
+
+            val unsetSource = StringSchema().apply { specVersion = SpecVersion.V30 }
+            val unsetMerged = merger.merge(unsetSource, listOf(StringSchema().minLength(2)), 0, mutableSetOf(), ::resolver)
+            assertThat(unsetMerged.exampleSetFlag).isFalse()
+            assertThat(unsetMerged.defaultSetFlag).isFalse()
+        }
+
+        @Test
+        @DisplayName("merge preserves required names not present in properties")
+        fun shouldPreserveRequiredNamesAbsentFromProperties() {
+            val source = ObjectSchema().apply {
+                specVersion = SpecVersion.V30
+                addProperty("id", StringSchema())
+            }
+            val inc = ObjectSchema().apply {
+                required = listOf("id", "externalOnly")
+            }
+
+            val merged = merger.merge(source, listOf(inc), 0, mutableSetOf(), ::resolver)
+
+            assertThat(merged.properties.keys).containsExactly("id")
+            assertThat(merged.required).containsExactly("externalOnly", "id")
+        }
+
+        @Test
+        @DisplayName("merge intersects enums by value equivalence and keeps disjoint 3-way enums empty")
+        fun shouldIntersectEnumsByValueEquivalenceAndStayEmptyWhenDisjoint() {
+            val byteSource = ByteArraySchema().apply {
+                specVersion = SpecVersion.V30
+                enum = listOf(byteArrayOf(1, 2), byteArrayOf(3, 4))
+            }
+            val byteInc = ByteArraySchema().apply {
+                specVersion = SpecVersion.V30
+                enum = listOf(byteArrayOf(1, 2))
+            }
+
+            val byteMerged = merger.merge(byteSource, listOf(byteInc), 0, mutableSetOf(), ::resolver)
+            assertThat(byteMerged.enum).hasSize(1)
+            assertThat(byteMerged.enum[0] as ByteArray).containsExactly(1, 2)
+
+            val mixedSource = Schema<Any>().apply {
+                specVersion = SpecVersion.V30
+                enum = listOf(1, "keep", "drop")
+            }
+            val mixedInc = Schema<Any>().apply {
+                specVersion = SpecVersion.V30
+                enum = listOf(1L, TextNode("keep"))
+            }
+            val mixedMerged = merger.merge(mixedSource, listOf(mixedInc), 0, mutableSetOf(), ::resolver)
+            assertThat(mixedMerged.enum).containsExactly(1, "keep")
+
+            val disjointSource = StringSchema().apply { specVersion = SpecVersion.V30; enum = listOf("a") }
+            val disjointB = StringSchema().apply { enum = listOf("b") }
+            val disjointC = StringSchema().apply { enum = listOf("c") }
+            val disjointMerged = merger.merge(disjointSource, listOf(disjointB, disjointC), 0, mutableSetOf(), ::resolver)
+            assertThat(disjointMerged.enum).isNull()
+        }
+    }
+
+    @Nested
+    @DisplayName("Shared DAG Performance, Memoization Soundness, and Cycle Safety")
+    inner class DagPerformanceAndCycleSafetyTests {
+
+        private fun buildDiamondRefRegistry(depth: Int): Map<String, Schema<*>> {
+            val registry = LinkedHashMap<String, Schema<*>>()
+            registry["#/components/schemas/Leaf"] = ObjectSchema().apply {
+                specVersion = SpecVersion.V30
+                addProperty("leaf", StringSchema().minLength(1))
+                oneOf = listOf(StringSchema().minLength(2), StringSchema().minLength(3))
+            }
+            for (level in 1..depth) {
+                val prevRef = if (level == 1) "#/components/schemas/Leaf" else "#/components/schemas/Node${level - 1}"
+                val leftRef = "#/components/schemas/Left$level"
+                val rightRef = "#/components/schemas/Right$level"
+                registry[leftRef] = ComposedSchema().apply {
+                    specVersion = SpecVersion.V30
+                    allOf = listOf(
+                        Schema<Any>().`$ref`(prevRef),
+                        ObjectSchema().apply { addProperty("l$level", StringSchema()) },
+                    )
+                }
+                registry[rightRef] = ComposedSchema().apply {
+                    specVersion = SpecVersion.V30
+                    allOf = listOf(
+                        Schema<Any>().`$ref`(prevRef),
+                        ObjectSchema().apply { addProperty("r$level", StringSchema()) },
+                    )
+                }
+                registry["#/components/schemas/Node$level"] = ComposedSchema().apply {
+                    specVersion = SpecVersion.V30
+                    allOf = listOf(
+                        Schema<Any>().`$ref`(leftRef),
+                        Schema<Any>().`$ref`(rightRef),
+                    )
+                }
+            }
+            return registry
+        }
+
+        @Test
+        @Timeout(value = 5, unit = TimeUnit.SECONDS)
+        @DisplayName("should handle 25-level shared ref diamond DAG in linear time across withoutUnionBranches, merge, and getSchemaFlatCombinations")
+        fun shouldHandleDeepRefDiamondDagLinearly() {
+            val depth = 25
+            val registry = buildDiamondRefRegistry(depth)
+            val root = registry.getValue("#/components/schemas/Node$depth")
+            val refResolveCalls = AtomicInteger(0)
+            val totalResolveCalls = AtomicInteger(0)
+            val resolve: (Schema<*>) -> Schema<*> = { schema ->
+                totalResolveCalls.incrementAndGet()
+                val ref = schema.`$ref`
+                if (ref != null) {
+                    refResolveCalls.incrementAndGet()
+                    registry[ref] ?: schema
+                } else {
+                    schema
+                }
+            }
+
+            // 1. withoutUnionBranches on 25-level diamond: linear $ref resolution (vs 2^25 = 33.5M)
+            val stripped = merger.withoutUnionBranches(root, resolve)
+            assertThat(refResolveCalls.get()).isLessThanOrEqualTo(depth * 10)
+
+            // 2. mergeWithSubSchemas on 25-level diamond: strictly linear $ref resolution (8 * depth = 200 vs 2^25)
+            val deepMerger = SchemaMerger(SchemaMergerOptions(maxMergedSchemaDepth = 80))
+            refResolveCalls.set(0)
+            totalResolveCalls.set(0)
+            val merged = deepMerger.mergeWithSubSchemas(root, 0, mutableSetOf(), resolve)
+            assertThat(refResolveCalls.get()).isLessThanOrEqualTo(depth * 10)
+            assertThat(totalResolveCalls.get()).isLessThan(5_000)
+            assertThat(merged.properties.keys).contains("leaf", "l1", "r1", "l$depth", "r$depth")
+
+            // 3. getSchemaFlatCombinations on stripped inline shared DAG (post-withoutUnionBranches!)
+            refResolveCalls.set(0)
+            totalResolveCalls.set(0)
+            val flat = deepMerger.getSchemaFlatCombinations(stripped, 0, mutableSetOf(), null, resolve)
+            assertThat(flat).hasSize(1)
+            assertThat(refResolveCalls.get()).isLessThanOrEqualTo(depth * 10)
+            assertThat(totalResolveCalls.get()).isLessThan(5_000)
+            assertThat(flat[0].properties.keys).contains("leaf", "l1", "r1", "l$depth", "r$depth")
+        }
+
+        @Test
+        @Timeout(value = 5, unit = TimeUnit.SECONDS)
+        @DisplayName("pickFromBothOneOfAndAnyOf handles 25-level shared DAG and cyclic schemas without explosion or StackOverflowError")
+        fun pickFromBothOneOfAndAnyOfHandlesSharedDagAndCycles() {
+            // 25-level shared diamond DAG in both oneOf and anyOf
+            fun buildDag(tag: String): Schema<*> {
+                var cur: Schema<*> = ObjectSchema().apply { addProperty(tag, StringSchema()) }
+                repeat(25) {
+                    val next = ObjectSchema()
+                    next.properties = linkedMapOf("a" to cur, "b" to cur)
+                    cur = next
+                }
+                return cur
+            }
+
+            val dagShared = buildDag("shared")
+            val dagDiff = buildDag("diff")
+            val dagSchema = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                oneOf = listOf(dagShared, dagDiff)
+                anyOf = listOf(dagShared)
+            }
+            val mergedDag = merger.mergeWithSubSchemas(dagSchema, 0, mutableSetOf(), ::resolver)
+            assertThat(mergedDag.properties).containsKeys("a", "b")
+
+            // Cyclic schema inside both oneOf and anyOf (previously threw StackOverflowError in HashSet.add!)
+            val cyclic = ObjectSchema().apply { addProperty("tag", StringSchema()) }
+            cyclic.properties["self"] = cyclic
+            val cyclicUnion = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                oneOf = listOf(cyclic)
+                anyOf = listOf(cyclic)
+            }
+            val mergedCyclic = merger.mergeWithSubSchemas(cyclicUnion, 0, mutableSetOf(), ::resolver)
+            assertThat(mergedCyclic.properties).containsKeys("tag", "self")
+        }
+
+        @Test
+        @DisplayName("pickFromBothOneOfAndAnyOf preserves exact selection semantics for overlap, symmetric diff, equal sets, and visited refs")
+        fun pickFromBothOneOfAndAnyOfPreservesExactSemantics() {
+            val sA = ObjectSchema().apply { addProperty("a", StringSchema()) }
+            val sB = ObjectSchema().apply { addProperty("b", StringSchema()) }
+            val sC = ObjectSchema().apply { addProperty("c", StringSchema()) }
+
+            // anyOf-only symmetric diff: oneOf=[B], anyOf=[B, C] -> picks [C, B]
+            val anyOfDiff = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                oneOf = listOf(sB)
+                anyOf = listOf(sB, sC)
+            }
+            val anyOfDiffMerged = merger.mergeWithSubSchemas(anyOfDiff, 0, mutableSetOf(), ::resolver)
+            assertThat(anyOfDiffMerged.properties.keys).containsExactlyInAnyOrder("b", "c")
+
+            // Equal sets: oneOf=[A, B, C], anyOf=[C, B, A] -> picks first two from oneOf order: [A, B]
+            val equalSets = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                oneOf = listOf(sA, sB, sC)
+                anyOf = listOf(sC, sB, sA)
+            }
+            val equalMerged = merger.mergeWithSubSchemas(equalSets, 0, mutableSetOf(), ::resolver)
+            assertThat(equalMerged.properties.keys).containsExactlyInAnyOrder("a", "b")
+
+            // All oneOf refs visited, anyOf still has unvisited -> picks first unvisited anyOf
+            val visitedOneOf = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                oneOf = listOf(Schema<Any>().`$ref`("#/components/schemas/Visited"))
+                anyOf = listOf(sC)
+            }
+            val onlyAnyOfMerged = merger.mergeWithSubSchemas(
+                visitedOneOf,
+                0,
+                mutableSetOf("#/components/schemas/Visited"),
+                ::resolver,
+            )
+            assertThat(onlyAnyOfMerged.properties.keys).containsExactly("c")
+
+            // All anyOf refs visited, oneOf still has unvisited -> picks first unvisited oneOf
+            val visitedAnyOf = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                oneOf = listOf(sA)
+                anyOf = listOf(Schema<Any>().`$ref`("#/components/schemas/Visited"))
+            }
+            val onlyOneOfMerged = merger.mergeWithSubSchemas(
+                visitedAnyOf,
+                0,
+                mutableSetOf("#/components/schemas/Visited"),
+                ::resolver,
+            )
+            assertThat(onlyOneOfMerged.properties.keys).containsExactly("a")
+
+            // All refs visited in both oneOf and anyOf -> picks nothing
+            val allVisited = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                oneOf = listOf(Schema<Any>().`$ref`("#/components/schemas/Visited"))
+                anyOf = listOf(Schema<Any>().`$ref`("#/components/schemas/Visited"))
+            }
+            val noneMerged = merger.mergeWithSubSchemas(
+                allVisited,
+                0,
+                mutableSetOf("#/components/schemas/Visited"),
+                ::resolver,
+            )
+            assertThat(noneMerged.properties).isNull()
+        }
+
+        @Test
+        @DisplayName("memoization respects depth cutoff without stale cross-depth reuse")
+        fun memoizationRespectsDepthCutoff() {
+            val limitedMerger = SchemaMerger(SchemaMergerOptions(maxMergedSchemaDepth = 3))
+            val leaf = ObjectSchema().apply { addProperty("deepLeaf", StringSchema()) }
+            val common = ComposedSchema().apply { specVersion = SpecVersion.V30; allOf = listOf(leaf) }
+            val deepWrap = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                allOf = listOf(
+                    ComposedSchema().apply {
+                        specVersion = SpecVersion.V30
+                        allOf = listOf(common)
+                    },
+                )
+            }
+            val deepFirst = ComposedSchema().apply { specVersion = SpecVersion.V30; allOf = listOf(deepWrap, common) }
+            val mergedDeepFirst = limitedMerger.mergeWithSubSchemas(deepFirst, 0, mutableSetOf(), ::resolver)
+            assertThat(mergedDeepFirst.properties?.keys).contains("deepLeaf")
+
+            val flatDeepFirst = limitedMerger.getSchemaFlatCombinations(deepFirst, 0, mutableSetOf(), null, ::resolver)
+            assertThat(flatDeepFirst).hasSize(1)
+            assertThat(flatDeepFirst[0].properties?.keys).contains("deepLeaf")
+
+            val sameDepthTruncated = ComposedSchema().apply { specVersion = SpecVersion.V30; allOf = listOf(deepWrap, deepWrap) }
+            assertThat(limitedMerger.mergeWithSubSchemas(sameDepthTruncated, 0, mutableSetOf(), ::resolver)).isNotNull()
+            assertThat(limitedMerger.getSchemaFlatCombinations(sameDepthTruncated, 0, mutableSetOf(), null, ::resolver)).hasSize(1)
+        }
+
+        @Test
+        @DisplayName("memoization respects visitedRefs context and terminates cleanly on non-ref cycles")
+        fun memoizationRespectsVisitedRefsAndNonRefCycles() {
+            val refXTarget = ObjectSchema().apply { addProperty("fromX", StringSchema()) }
+            val sharedUsingX = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                allOf = listOf(
+                    Schema<Any>().`$ref`("#/components/schemas/RefX"),
+                    ObjectSchema().apply { addProperty("fromShared", StringSchema()) },
+                )
+            }
+            val branchWithXVisited = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                allOf = listOf(
+                    Schema<Any>().`$ref`("#/components/schemas/RefX"),
+                    sharedUsingX,
+                )
+            }
+            val registry = mapOf("#/components/schemas/RefX" to refXTarget)
+            val resolve: (Schema<*>) -> Schema<*> = { s -> s.`$ref`?.let { registry[it] } ?: s }
+            val withVisited = merger.mergeWithSubSchemas(branchWithXVisited, 0, mutableSetOf(), resolve)
+            assertThat(withVisited.properties.keys).containsExactlyInAnyOrder("fromX", "fromShared")
+
+            val inlineCycle = ComposedSchema().apply { specVersion = SpecVersion.V30 }
+            val leafProp = ObjectSchema().apply { addProperty("kept", StringSchema()) }
+            inlineCycle.allOf = listOf(inlineCycle, leafProp)
+
+            val cycleMerged = merger.mergeWithSubSchemas(inlineCycle, 0, mutableSetOf(), ::resolver)
+            assertThat(cycleMerged.properties?.keys).containsExactly("kept")
+
+            val cycleFlat = merger.getSchemaFlatCombinations(inlineCycle, 0, mutableSetOf(), null, ::resolver)
+            assertThat(cycleFlat).hasSize(1)
+            assertThat(cycleFlat[0].properties?.keys).containsExactly("kept")
+        }
+    }
+
+    @Nested
+    @DisplayName("OAS 3.0 composed format: byte and format: binary preservation")
+    inner class ComposedBinaryFormatTests {
+
+        @ParameterizedTest(name = "format={0}")
+        @CsvSource("byte", "binary")
+        @DisplayName("should preserve string default, example, and const without double-Base64 encoding")
+        fun shouldPreserveStringSourceDefaultExampleConst(format: String) {
+            val source = StringSchema().apply {
+                specVersion = SpecVersion.V30
+                this.format = format
+                setDefault("AQI=")
+                example = "AQI="
+                setConst("AQI=")
+                allOf = listOf(Schema<Any>().apply { description = "metadata" })
+            }
+
+            val merged = merger.mergeWithSubSchemas(source, 0, mutableSetOf(), ::resolver)
+
+            assertThat(merged.type).isEqualTo("string")
+            assertThat(merged.format).isEqualTo(format)
+            assertThat(merged.default).isEqualTo("AQI=")
+            assertThat(merged.example).isEqualTo("AQI=")
+            assertThat(merged.const).isEqualTo("AQI=")
+            assertThat(ExampleValueNormalizer.normalize(merged.default, merged)).isEqualTo("AQI=")
+        }
+
+        @Test
+        @DisplayName("should preserve untyped ComposedSchema source with format: byte subschema")
+        fun shouldPreserveUntypedComposedSourceWithByteSubschema() {
+            val source = ComposedSchema().apply {
+                specVersion = SpecVersion.V30
+                default = "AQI="
+                example = "AQI="
+                setConst("AQI=")
+                allOf = listOf(
+                    StringSchema().apply {
+                        specVersion = SpecVersion.V30
+                        format = "byte"
+                        description = "byte subschema"
+                    },
+                )
+            }
+
+            val merged = merger.mergeWithSubSchemas(source, 0, mutableSetOf(), ::resolver)
+
+            assertThat(merged.type).isEqualTo("string")
+            assertThat(merged.format).isEqualTo("byte")
+            assertThat(merged.default).isEqualTo("AQI=")
+            assertThat(merged.example).isEqualTo("AQI=")
+            assertThat(merged.const).isEqualTo("AQI=")
+        }
+
+        @Test
+        @DisplayName("should preserve array-item and nested composed format: byte defaults without double-Base64 encoding")
+        fun shouldPreserveNestedAndArrayItemComposedByteDefault() {
+            val itemSchema = StringSchema().apply {
+                specVersion = SpecVersion.V30
+                format = "byte"
+                setDefault("AQI=")
+                allOf = listOf(
+                    Schema<Any>().apply {
+                        specVersion = SpecVersion.V30
+                        description = "nested layer"
+                        allOf = listOf(Schema<Any>().apply { specVersion = SpecVersion.V30; title = "inner" })
+                    },
+                )
+            }
+            val arraySchema = ArraySchema().apply {
+                specVersion = SpecVersion.V30
+                items = itemSchema
+                minItems = 2
+                uniqueItems = true
+            }
+
+            val generator = SchemaExampleValueGeneratorFactory(merger).create(
+                ExampleValueSettings(useSchemaExampleFallback = true),
+            )
+            val generated = generator.getExampleValue("arrayUniqueByte", arraySchema, OpenAPI())
+
+            assertThat(generated).isEqualTo(listOf("AQI=", "b"))
+        }
+
+        @Test
+        @DisplayName("should preserve programmatic ByteArraySchema and BinarySchema byte[] values regardless of swaggerParserBinaryAsString sysprop")
+        fun shouldPreserveProgrammaticByteArraySchemaValues() {
+            val previousProp = System.getProperty("swaggerParserBinaryAsString")
+            val generator = SchemaExampleValueGeneratorFactory(merger).create(
+                ExampleValueSettings(useSchemaExampleFallback = true),
+            )
+            try {
+                for (sysPropValue in listOf(null, "true")) {
+                    if (sysPropValue == null) {
+                        System.clearProperty("swaggerParserBinaryAsString")
+                    } else {
+                        System.setProperty("swaggerParserBinaryAsString", sysPropValue)
+                    }
+
+                    val byteSource = ByteArraySchema().apply {
+                        specVersion = SpecVersion.V30
+                        setDefault(byteArrayOf(1, 2))
+                        example = byteArrayOf(1, 2)
+                        setConst(byteArrayOf(1, 2))
+                        allOf = listOf(Schema<Any>().apply { description = "meta" })
+                    }
+                    val binarySource = BinarySchema().apply {
+                        specVersion = SpecVersion.V30
+                        setDefault(byteArrayOf(1, 2))
+                        example = byteArrayOf(1, 2)
+                        setConst(byteArrayOf(1, 2))
+                        allOf = listOf(Schema<Any>().apply { description = "meta" })
+                    }
+
+                    for (source in listOf(byteSource, binarySource)) {
+                        val merged = merger.mergeWithSubSchemas(source, 0, mutableSetOf(), ::resolver)
+                        assertThat(merged.default).isInstanceOf(ByteArray::class.java)
+                        assertThat(merged.default as ByteArray).containsExactly(1, 2)
+                        assertThat(ExampleValueNormalizer.normalize(merged.default, merged)).isEqualTo("AQI=")
+                        assertThat(ExampleValueNormalizer.normalize(merged.example, merged)).isEqualTo("AQI=")
+                        assertThat(ExampleValueNormalizer.normalize(merged.const, merged)).isEqualTo("AQI=")
+                        assertThat(generator.getExampleValue("binField", source, OpenAPI())).isEqualTo("AQI=")
+                    }
+                }
+            } finally {
+                if (previousProp == null) {
+                    System.clearProperty("swaggerParserBinaryAsString")
+                } else {
+                    System.setProperty("swaggerParserBinaryAsString", previousProp)
+                }
+            }
         }
     }
 }

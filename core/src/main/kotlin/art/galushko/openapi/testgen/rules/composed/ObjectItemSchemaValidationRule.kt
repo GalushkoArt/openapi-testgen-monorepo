@@ -7,6 +7,8 @@ import art.galushko.openapi.testgen.spi.RuleContainer
 import art.galushko.openapi.testgen.spi.RuleValue
 import art.galushko.openapi.testgen.spi.SchemaValidationRule
 import art.galushko.openapi.testgen.testdata.tryGetExample
+import art.galushko.openapi.testgen.util.SchemaCombinations
+import art.galushko.openapi.testgen.util.isReadOnlyProperty
 import io.swagger.v3.oas.models.media.Schema
 import org.slf4j.LoggerFactory
 
@@ -16,9 +18,11 @@ import org.slf4j.LoggerFactory
  * Inputs: object schema (dereferenced) and [TestGenerationContext].
  * Output: [RuleValue]s whose descriptions are prefixed with "Object Property <name> " and whose values are objects
  * with an invalid property value.
- * Constraints: applies only to object schemas with properties; skips when recursion depth exceeds
+ * Constraints: applies only to object schemas with properties; `readOnly` properties are not mutated
+ * because they are not part of a request payload; skips when recursion depth exceeds
  * `TestGenerationSettings.maxSchemaDepth` or when schema cycles are detected via `$ref` or identity-based checks.
- * Determinism: preserves rule order from [RuleContainer] and schema-combination order from `SchemaMerger`.
+ * Determinism: preserves rule order from [RuleContainer] and schema-combination order from `SchemaCombinations`
+ * (multi-branch `oneOf`/`anyOf` constraints of a property are skipped).
  * Settings: `maxSchemaDepth` controls recursion limit (default 10); `maxSchemaCombinations` limits composed-schema
  * expansion; example generation follows `exampleValues` provider order.
  *
@@ -27,25 +31,32 @@ import org.slf4j.LoggerFactory
 internal class ObjectItemSchemaValidationRule(
     private val ruleContainer: RuleContainer,
 ) : SchemaValidationRule {
-    private val log = LoggerFactory.getLogger(ObjectItemSchemaValidationRule::class.java)
-
     override fun getRuleName(): String = "Object Property "
 
     override fun apply(schema: Schema<*>, context: TestGenerationContext): Sequence<RuleValue> {
         val deref = tryGetSchemaFromRef(schema, context.openAPI)
-        if (!isObject(deref) || deref.properties == null || deref.properties.isEmpty()) return emptySequence()
+        if (!isObject(deref) || deref.properties.isNullOrEmpty()) return emptySequence()
         val baseObject = tryGetExample(context, schema, deref) {
-            context.schemaExampleValueGenerator.getExampleObject("object", schema, context.openAPI).toMutableMap()
+            context.schemaExampleValueGenerator.getExampleObject("object", schema, context.openAPI)
         }
         return deref.properties.entries
             .asSequence()
-            .flatMap { (propertyName, propertySchema) -> processProperty(propertyName, propertySchema, baseObject, context) }
+            .filterNot { (_, propertySchema) -> isReadOnlyProperty(propertySchema, context.openAPI) }
+            .flatMap { (propertyName, propertySchema) -> processProperty(propertyName, propertySchema, roomFor(propertyName, baseObject, deref), context) }
+    }
+
+    /** Drops an optional property from [baseObject] when adding [propertyName] would exceed `maxProperties`. */
+    private fun roomFor(propertyName: String, baseObject: Map<String, Any>, schema: Schema<*>): Map<String, Any> {
+        val limit = schema.maxProperties ?: return baseObject
+        if (propertyName in baseObject || baseObject.size < limit) return baseObject
+        val spare = baseObject.keys.firstOrNull { it !in schema.required.orEmpty() } ?: return baseObject
+        return baseObject - spare
     }
 
     private fun processProperty(
         propName: String,
         propertySchema: Schema<*>,
-        baseObject: MutableMap<String, Any>,
+        baseObject: Map<String, Any>,
         context: TestGenerationContext,
     ): Sequence<RuleValue> {
         val propSchema = tryGetSchemaFromRef(propertySchema, context.openAPI)
@@ -65,22 +76,24 @@ internal class ObjectItemSchemaValidationRule(
             return emptySequence()
         }
 
-        return context.schemaMerger.getSchemaFlatCombinations(
-            propSchema,
-            context.depth,
-            context.visitedSchemaRefs.toMutableSet(),
-            updated.combinationBudget,
-        ) {
-            tryGetSchemaFromRef(it, context.openAPI)
-        }.asSequence().flatMap { flat ->
+        val prefix = "${getRuleName()}$propName "
+        val negative = SchemaCombinations.forNegativeCases(propSchema, context, context.depth, updated.combinationBudget) {
+            (context.schemaPath + propName).joinToString(" -> ")
+        }
+        return negative.schemas.asSequence().flatMap { flat ->
             ruleContainer.getAllRules().asSequence().flatMap { rule ->
-                rule.apply(flat, updated).map { rv ->
-                    val value = baseObject.toMutableMap()
+                rule.apply(flat, updated).mapNotNull { negative.isolate(flat, it) }.map { rv ->
+                    val value = LinkedHashMap<String, Any>(baseObject.size + 1)
+                    value.putAll(baseObject)
                     value[propName] = rv.value
-                    rv.grow("${getRuleName()}$propName ", value)
+                    rv.grow(prefix, value)
                 }
             }
         }
+    }
+
+    private companion object {
+        private val log = LoggerFactory.getLogger(ObjectItemSchemaValidationRule::class.java)
     }
 }
 

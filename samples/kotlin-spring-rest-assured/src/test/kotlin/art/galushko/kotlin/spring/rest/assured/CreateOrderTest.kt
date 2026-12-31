@@ -4,6 +4,7 @@ import io.restassured.RestAssured
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.BeforeEach
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -42,6 +43,7 @@ class CreateOrderTest {
     @DisplayName("No security values provided")
     fun noSecurityValuesProvided() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"unauthorized","message":"API key required"}
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
         val requestBody = "{\"userId\":\"u_123\",\"items\":[{\"sku\":\"SKU-1\",\"quantity\":1,\"price\":99.95},{\"sku\":\"SKU-2\",\"quantity\":1,\"price\":50.0}]}"
@@ -49,15 +51,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(401)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"unauthorized\",\"message\":\"API key required\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Invalid X-API-Key API key security")
     fun invalidXAPIKeyAPIKeySecurity() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"unauthorized","message":"API key required"}
         requestSpec.header("X-API-Key", "new_invalid_api_key")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -66,15 +66,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(401)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"unauthorized\",\"message\":\"API key required\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Invalid Header Idempotency-Key parameter: Out Of Maximum Length String")
     fun invalidHeaderIdempotencyKeyParameterOutOfMaximumLengthString() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Idempotency-Key", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         requestSpec.header("Content-Type", "application/json")
@@ -84,30 +82,26 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Required Request Body is missing")
     fun requiredRequestBodyIsMissing() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Missed Required Object Properties items")
     fun incorrectRequestBodyMissedRequiredObjectPropertiesItems() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -116,15 +110,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Missed Required Object Properties userId")
     fun incorrectRequestBodyMissedRequiredObjectPropertiesUserId() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -133,15 +125,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Null For Required Property items")
     fun incorrectRequestBodyNullForRequiredPropertyItems() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -150,15 +140,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Null For Required Property userId")
     fun incorrectRequestBodyNullForRequiredPropertyUserId() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -167,15 +155,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Below Min Items Array")
     fun incorrectRequestBodyObjectPropertyItemsBelowMinItemsArray() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -184,15 +170,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Array Item Missed Required Object Properties price")
     fun incorrectRequestBodyObjectPropertyItemsArrayItemMissedRequiredObjectPropertiesPrice() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -201,15 +185,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Array Item Missed Required Object Properties quantity")
     fun incorrectRequestBodyObjectPropertyItemsArrayItemMissedRequiredObjectPropertiesQuantity() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -218,15 +200,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Array Item Missed Required Object Properties sku")
     fun incorrectRequestBodyObjectPropertyItemsArrayItemMissedRequiredObjectPropertiesSku() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -235,15 +215,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Array Item Null For Required Property price")
     fun incorrectRequestBodyObjectPropertyItemsArrayItemNullForRequiredPropertyPrice() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -252,15 +230,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Array Item Null For Required Property quantity")
     fun incorrectRequestBodyObjectPropertyItemsArrayItemNullForRequiredPropertyQuantity() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -269,15 +245,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Array Item Null For Required Property sku")
     fun incorrectRequestBodyObjectPropertyItemsArrayItemNullForRequiredPropertySku() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -286,15 +260,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Array Item Unexpected Additional Property")
     fun incorrectRequestBodyObjectPropertyItemsArrayItemUnexpectedAdditionalProperty() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -303,15 +275,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Array Item Object Property quantity Integer Breaking")
     fun incorrectRequestBodyObjectPropertyItemsArrayItemObjectPropertyQuantityIntegerBreaking() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -320,15 +290,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Array Item Object Property quantity Out Of Minimum Boundary Number")
     fun incorrectRequestBodyObjectPropertyItemsArrayItemObjectPropertyQuantityOutOfMinimumBoundaryNumber() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -337,15 +305,13 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
     @Test
     @DisplayName("Incorrect Request Body: Object Property items Array Item Object Property price Out Of Minimum Boundary Number")
     fun incorrectRequestBodyObjectPropertyItemsArrayItemObjectPropertyPriceOutOfMinimumBoundaryNumber() {
         val requestSpec = RestAssured.given()
+        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"code":"bad_request","message":"Invalid input"}
         requestSpec.header("X-API-Key", "test-api-key-123")
         requestSpec.header("Content-Type", "application/json")
         requestSpec.header("Accept", "application/json")
@@ -354,9 +320,6 @@ class CreateOrderTest {
 
         val response = requestSpec.post("/orders")
         response.then().statusCode(400)
-        val responseBody = response.body.asString()
-        val expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}"
-        assertExpectedJsonBody(expectedBodyJson, responseBody)
     }
 
 }

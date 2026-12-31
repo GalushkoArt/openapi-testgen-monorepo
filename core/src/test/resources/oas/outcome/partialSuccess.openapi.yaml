@@ -42,8 +42,9 @@ paths:
       summary: Operation causing partial success
       operationId: partialSuccessOperation
       description: |
-        This operation has a simple query parameter (succeeds) and a complex request body
-        with deeply nested oneOf/anyOf that will exceed combination budget.
+        This operation has a simple query parameter (succeeds), an optional array parameter whose
+        minItems exceeds exampleValues.maxArrayItems (the parameter provider fails), and a request
+        body whose oneOf branches are skipped as unsupported composition.
       parameters:
         - name: simpleParam
           in: query
@@ -52,6 +53,14 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
+        - name: bulkIds
+          in: query
+          required: false
+          schema:
+            type: array
+            minItems: 5000
+            items:
+              type: string
       requestBody:
         required: true
         content:

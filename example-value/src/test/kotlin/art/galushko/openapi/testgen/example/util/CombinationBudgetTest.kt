@@ -106,4 +106,40 @@ class CombinationBudgetTest {
 
         assertThat(budget.combinationsUsed).isEqualTo(100)
     }
+
+    @Test
+    @DisplayName("should not overflow Int when saturated count is consumed after prior usage")
+    fun shouldNotOverflowIntOnSaturatedConsume() {
+        val budget = CombinationBudget(limit = 100, errorContext = errorContext)
+        budget.consume(1)
+
+        assertThatThrownBy { budget.consume(Int.MAX_VALUE) }
+            .isInstanceOf(BudgetExceededException::class.java)
+            .satisfies({ ex ->
+                val budgetEx = ex as BudgetExceededException
+                assertThat(budgetEx.used).isEqualTo(Int.MAX_VALUE)
+                assertThat(budgetEx.limit).isEqualTo(100)
+            })
+        assertThat(budget.combinationsUsed).isEqualTo(Int.MAX_VALUE)
+    }
+
+    @Test
+    @DisplayName("should fail even when limit is Int.MAX_VALUE and total exceeds Int.MAX_VALUE")
+    fun shouldFailWhenExceedingMaxIntLimit() {
+        val budget = CombinationBudget(limit = Int.MAX_VALUE, errorContext = errorContext)
+        budget.consume(1)
+
+        assertThatThrownBy { budget.consume(Int.MAX_VALUE) }
+            .isInstanceOf(BudgetExceededException::class.java)
+    }
+
+    @Test
+    @DisplayName("should reject negative combination count")
+    fun shouldRejectNegativeCount() {
+        val budget = CombinationBudget(limit = 100, errorContext = errorContext)
+
+        assertThatThrownBy { budget.consume(-1) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessage("Combination count must be non-negative, was -1")
+    }
 }

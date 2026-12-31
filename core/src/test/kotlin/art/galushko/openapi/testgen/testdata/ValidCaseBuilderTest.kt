@@ -1,5 +1,8 @@
 package art.galushko.openapi.testgen.testdata
 
+import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorFactory
+import art.galushko.openapi.testgen.example.openapi.SchemaMerger
+import art.galushko.openapi.testgen.example.openapi.SchemaMergerOptions
 import art.galushko.openapi.testgen.generation.step
 import art.galushko.openapi.testgen.logging.TestLogCapture
 import art.galushko.openapi.testgen.model.SecurityValues
@@ -16,8 +19,10 @@ import io.swagger.v3.oas.models.Paths
 import io.swagger.v3.oas.models.examples.Example
 import io.swagger.v3.oas.models.media.ArraySchema
 import io.swagger.v3.oas.models.media.Content
+import io.swagger.v3.oas.models.media.DateSchema
 import io.swagger.v3.oas.models.media.MediaType
 import io.swagger.v3.oas.models.media.ObjectSchema
+import io.swagger.v3.oas.models.media.Schema
 import io.swagger.v3.oas.models.media.StringSchema
 import io.swagger.v3.oas.models.parameters.CookieParameter
 import io.swagger.v3.oas.models.parameters.HeaderParameter
@@ -37,9 +42,12 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.util.Date
 import java.util.stream.Stream
 
-@Suppress("SameParameterValue")
+@Suppress("SameParameterValue", "LargeClass")
 @Epic("Test Data Generation")
 @Feature("Valid Case Builder")
 class ValidCaseBuilderTest {
@@ -62,6 +70,7 @@ class ValidCaseBuilderTest {
             expected = expectedCase("get", "/pets", 200)
                 .copy(queryParams = mapOf("limit" to "10")),
         ),
+        *requiredQueryArrayScenarios().toTypedArray(),
         validCaseScenario(
             name = "Operation with required header parameter",
             path = "/pets/headers",
@@ -91,6 +100,44 @@ class ValidCaseBuilderTest {
                 ),
         )
     )
+
+    private fun requiredQueryArrayScenarios(): List<ValidCaseScenario> {
+        fun scenario(name: String, schema: Schema<*>, expected: List<Any>) = validCaseScenario(
+            name = "Required query array $name",
+            path = "/pets",
+            method = "get",
+            operation = operationWithResponse("200")
+                .addParametersItem(QueryParameter().name("tags").required(true).schema(schema)),
+            expected = expectedCase("get", "/pets", 200).copy(queryParams = mapOf("tags" to expected)),
+        )
+        return listOf(
+            scenario("gets one item", ArraySchema().items(StringSchema().example("cat")), listOf("cat")),
+            scenario("composed with allOf gets one item", Schema<Any>().allOf(listOf(ArraySchema().items(StringSchema().example("cat")))), listOf("cat")),
+            scenario("keeps minItems", ArraySchema().items(StringSchema().example("cat")).minItems(2), listOf("cat", "cat")),
+            scenario("keeps an authored empty example", ArraySchema().items(StringSchema()).apply { example = emptyList<String>() }, emptyList()),
+            scenario("keeps an empty const", ArraySchema().items(StringSchema()).apply { setConst(emptyList<String>()) }, emptyList()),
+            scenario("ignores an enum of item values", ArraySchema().items(StringSchema().example("cat")).apply { setEnum(listOf("dog")) }, listOf("cat")),
+            scenario("with maxItems 0 stays empty", ArraySchema().items(StringSchema()).maxItems(0), emptyList()),
+            scenario("whose items have no example value stays empty", ArraySchema().items(Schema<Any>()), emptyList()),
+        )
+    }
+
+    @Test
+    @DisplayName("the single item of a required query array gets the whole merge limit")
+    fun composedItemOfRequiredQueryArrayGetsTheWholeMergeLimit() {
+        val merger = SchemaMerger(SchemaMergerOptions(maxMergedSchemaDepth = 1))
+        val items = Schema<Any>().addAllOfItem(StringSchema().minLength(3))
+        val operation = operationWithResponse("200")
+            .addParametersItem(QueryParameter().name("tags").required(true).schema(ArraySchema().items(items)))
+
+        val result = ValidCaseBuilder(
+            "/pets", "get", operation, OpenAPI(),
+            schemaExampleValueGenerator = SchemaExampleValueGeneratorFactory(merger).create(),
+            schemaMerger = merger,
+        ).generateValidCase()
+
+        assertThat(result).isEqualTo(Outcome.Success(expectedCase("get", "/pets", 200).copy(queryParams = mapOf("tags" to listOf("aaa")))))
+    }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("validCaseProvider")
@@ -189,7 +236,30 @@ class ValidCaseBuilderTest {
         assertThat(outcome).isInstanceOf(Outcome.Failure::class.java)
         val failure = outcome as Outcome.Failure
         assertThat(failure.errors).hasSize(1)
-        assertThat(failure.errors[0].message).contains("Unsupported API-KEY security scheme type apiKey")
+        assertThat(failure.errors[0].message).isEqualTo(
+            "Unexpected error: get /test: Unsupported API-KEY security scheme location 'null' for scheme 'api_key'"
+        )
+    }
+
+    @Test
+    @DisplayName("generateValidCase should return Failure for API-KEY security scheme with missing or blank name")
+    fun addRequiredSecurityItemsShouldReturnFailureForMissingOrBlankApiKeyName() {
+        for (invalidName in listOf(null, "", "   ")) {
+            val operation = Operation()
+                .security(listOf(SecurityRequirement().addList("api_key")))
+                .responses(ApiResponses().addApiResponse("200", ApiResponse().description("OK")))
+            val scheme = SecurityScheme().type(SecurityScheme.Type.APIKEY).`in`(SecurityScheme.In.HEADER).name(invalidName)
+            val openAPI = createOpenAPIWithSecurity("api_key", scheme)
+            val builder = ValidCaseBuilder("/test", "get", operation, openAPI)
+
+            val outcome = builder.generateValidCase()
+            assertThat(outcome).isInstanceOf(Outcome.Failure::class.java)
+            val failure = outcome as Outcome.Failure
+            assertThat(failure.errors).hasSize(1)
+            assertThat(failure.errors[0].message).isEqualTo(
+                "Unexpected error: get /test: API-KEY security scheme 'api_key' is missing a valid 'name' field"
+            )
+        }
     }
 
     @Test
@@ -288,6 +358,62 @@ class ValidCaseBuilderTest {
         val failure = outcome as Outcome.Failure
         assertThat(failure.errors).hasSize(1)
         assertThat(failure.errors[0].message).contains("Unsupported request body media type")
+    }
+
+    @Test
+    @DisplayName("generateValidCase should return clear diagnostic when required request body has null or empty content")
+    fun generateValidCaseShouldFailClearlyWhenRequiredRequestBodyHasNoContent() {
+        for (requestBody in listOf(RequestBody().required(true), RequestBody().required(true).content(Content()))) {
+            val operation = operationWithResponse("200").requestBody(requestBody)
+            val builder = ValidCaseBuilder("/test", "post", operation, createOpenAPIWithoutSecurity())
+
+            val outcome = builder.generateValidCase()
+
+            assertThat(outcome).isInstanceOf(Outcome.Failure::class.java)
+            val failure = outcome as Outcome.Failure
+            assertThat(failure.errors).hasSize(1)
+            assertThat(failure.errors[0].message).isEqualTo(
+                "Unexpected error: post /test: Required request body has no content media types defined"
+            )
+        }
+    }
+
+    @Test
+    @DisplayName("generateValidCase should distinguish supported request body media types lacking schema or example")
+    fun generateValidCaseShouldDistinguishSupportedMediaTypeWithoutSchemaOrExample() {
+        val requestBody = RequestBody().required(true).content(
+            Content().addMediaType("application/json", MediaType())
+        )
+        val operation = operationWithResponse("200").requestBody(requestBody)
+        val builder = ValidCaseBuilder("/test", "post", operation, createOpenAPIWithoutSecurity())
+
+        val outcome = builder.generateValidCase()
+
+        assertThat(outcome).isInstanceOf(Outcome.Failure::class.java)
+        val failure = outcome as Outcome.Failure
+        assertThat(failure.errors).hasSize(1)
+        assertThat(failure.errors[0].message).isEqualTo(
+            "Unexpected error: post /test: No schema or example defined for supported request body media types [application/json]"
+        )
+    }
+
+    @Test
+    @DisplayName("generateValidCase should tolerate null mediaType entries in request body content")
+    fun generateValidCaseShouldTolerateNullMediaTypeEntry() {
+        val content = Content().apply {
+            put("application/json", null)
+            addMediaType("application/xml", MediaType().example("<root/>"))
+        }
+        val requestBody = RequestBody().required(true).content(content)
+        val operation = operationWithResponse("200").requestBody(requestBody)
+        val builder = ValidCaseBuilder("/test", "post", operation, createOpenAPIWithoutSecurity())
+
+        val outcome = builder.generateValidCase()
+
+        assertThat(outcome).isInstanceOf(Outcome.Success::class.java)
+        val testCase = (outcome as Outcome.Success).value
+        assertThat(testCase.body).isEqualTo("<root/>")
+        assertThat(testCase.requestBodyMediaType).isEqualTo("application/xml")
     }
 
     @Test
@@ -496,6 +622,56 @@ class ValidCaseBuilderTest {
         step("Verify authorizationScopes is not populated") {
             assertThat(testCase.securityValues.other).doesNotContainKey("authorizationScopes")
         }
+    }
+
+    @Test
+    @DisplayName("should normalize inline, named, and referenced request media examples")
+    fun shouldNormalizeMediaExamples() {
+        val ts = OffsetDateTime.parse("2023-12-25T10:15:00Z")
+        val utcMidnight = Date.from(Instant.parse("2023-12-25T00:00:00Z"))
+        val openAPI = OpenAPI().components(
+            Components()
+                .addExamples("RefBody", Example().value(mapOf("createdAt" to ts, "nullable" to null)))
+                .addSchemas("DateBody", DateSchema())
+        )
+
+        val inlineOp = Operation()
+            .requestBody(
+                RequestBody().required(true).content(
+                    Content().addMediaType(
+                        "application/json",
+                        MediaType()
+                            .schema(Schema<Any>().apply { `$ref` = "#/components/schemas/DateBody" })
+                            .example(utcMidnight),
+                    )
+                )
+            )
+            .responses(ApiResponses().addApiResponse("200", ApiResponse().description("ok")))
+
+        val inlineOutcome = ValidCaseBuilder("/inline", "post", inlineOp, openAPI).generateValidCase()
+        assertThat(inlineOutcome).isInstanceOf(Outcome.Success::class.java)
+        assertThat((inlineOutcome as Outcome.Success).value.body).isEqualTo("2023-12-25")
+
+        val refOp = Operation()
+            .requestBody(
+                RequestBody().required(true).content(
+                    Content().addMediaType(
+                        "application/json",
+                        MediaType().examples(
+                            linkedMapOf(
+                                "z_ref" to Example().apply { `$ref` = "#/components/examples/RefBody" },
+                                "a_null" to Example().value(null),
+                            )
+                        ),
+                    )
+                )
+            )
+            .responses(ApiResponses().addApiResponse("200", ApiResponse().description("ok")))
+
+        val refOutcome = ValidCaseBuilder("/ref", "post", refOp, openAPI).generateValidCase()
+        assertThat(refOutcome).isInstanceOf(Outcome.Success::class.java)
+        assertThat((refOutcome as Outcome.Success).value.body)
+            .isEqualTo(linkedMapOf<String, Any?>("createdAt" to "2023-12-25T10:15:00Z", "nullable" to null))
     }
 
     @Test
@@ -907,6 +1083,46 @@ class ValidCaseBuilderTest {
             assertThat(outcome).isInstanceOf(Outcome.Success::class.java)
             val testCase = (outcome as Outcome.Success).value
             assertThat(testCase.body).isEqualTo(mapOf("cursor" to "ref-cursor"))
+        }
+
+        @Test
+        @DisplayName("should skip null entries in media type examples map without throwing")
+        fun shouldSkipNullEntriesInMediaTypeExamplesMap() {
+            val singleNullExamples = linkedMapOf<String, Example?>("only" to null)
+            val singleNullMediaType = MediaType().apply {
+                schema = ObjectSchema().addProperty("name", StringSchema().example("fallback")).required(listOf("name"))
+                @Suppress("UNCHECKED_CAST")
+                examples = singleNullExamples as Map<String, Example>
+            }
+            val singleOutcome = ValidCaseBuilder(
+                "/test",
+                "post",
+                operationWithResponse("200").requestBody(
+                    RequestBody().required(true).content(Content().addMediaType("application/json", singleNullMediaType))
+                ),
+                createOpenAPIWithoutSecurity(),
+            ).generateValidCase()
+            assertThat(singleOutcome).isInstanceOf(Outcome.Success::class.java)
+            assertThat((singleOutcome as Outcome.Success).value.body).isEqualTo(mapOf("name" to "fallback"))
+
+            val multiExamples = linkedMapOf<String, Example?>(
+                "alpha" to null,
+                "beta" to Example().value(mapOf("name" to "from-beta")),
+            )
+            val multiMediaType = MediaType().apply {
+                @Suppress("UNCHECKED_CAST")
+                examples = multiExamples as Map<String, Example>
+            }
+            val multiOutcome = ValidCaseBuilder(
+                "/test",
+                "post",
+                operationWithResponse("200").requestBody(
+                    RequestBody().required(true).content(Content().addMediaType("application/json", multiMediaType))
+                ),
+                createOpenAPIWithoutSecurity(),
+            ).generateValidCase()
+            assertThat(multiOutcome).isInstanceOf(Outcome.Success::class.java)
+            assertThat((multiOutcome as Outcome.Success).value.body).isEqualTo(mapOf("name" to "from-beta"))
         }
     }
 

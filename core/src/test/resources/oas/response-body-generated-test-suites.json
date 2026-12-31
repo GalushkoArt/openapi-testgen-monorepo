@@ -45,7 +45,7 @@
                 "body" : null,
                 "requestBodyMediaType" : null,
                 "expectedBody" : {
-                    "estimatedDelivery" : 1703462400000,
+                    "estimatedDelivery" : "2023-12-25",
                     "status" : "SHIPPED",
                     "trackingId" : "TRK-998877"
                 },

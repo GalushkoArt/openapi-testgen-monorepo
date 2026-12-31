@@ -1,0 +1,16 @@
+specFile: "../openapi.yaml"
+outputDir: "build/generated/openapi-tests-yaml/art/galushko/java/spring/boot4/rest/assured/yaml"
+generator: "template"
+generatorOptions:
+    templateSet: "restassured-java"
+    templateVariables:
+        springBootVersion: 4
+        package: "art.galushko.java.spring.boot4.rest.assured.yaml"
+        baseUrl: "http://localhost:8080/v1"
+testGenerationSettings:
+    validSecurityValues:
+        ApiKeyAuth: "test-api-key-123"
+    ignoreSchemaValidationRules:
+        - "art.galushko.openapi.testgen.rules.schema.InvalidEnumValueSchemaValidationRule"
+    overrideBasicTestData:
+        invalidApiKey: "new_invalid_api_key"

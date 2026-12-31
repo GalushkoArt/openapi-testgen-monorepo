@@ -3,12 +3,6 @@ import java.io.FileNotFoundException
 
 apply(from = "./settings-base.gradle.kts")
 
-pluginManagement {
-    plugins {
-        id("com.vanniktech.maven.publish") version "0.30.0"
-    }
-}
-
 dependencyResolutionManagement {
     versionCatalogs {
         create("libs") {

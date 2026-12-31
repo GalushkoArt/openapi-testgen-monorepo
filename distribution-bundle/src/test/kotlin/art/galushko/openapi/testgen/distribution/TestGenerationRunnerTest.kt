@@ -1,5 +1,8 @@
 package art.galushko.openapi.testgen.distribution
 
+import art.galushko.openapi.testgen.config.GeneratorConfig
+import art.galushko.openapi.testgen.config.TestGeneratorOverrides
+import art.galushko.openapi.testgen.generator.GeneratorIds
 import art.galushko.openapi.testgen.model.error.GenerationReport
 import art.galushko.openapi.testgen.reporting.reporter.ConsoleReporter
 import org.assertj.core.api.Assertions.assertThat
@@ -7,7 +10,10 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.slf4j.LoggerFactory
+import java.nio.file.Path
+import kotlin.io.path.writeText
 
 @DisplayName("TestGenerationRunner")
 class TestGenerationRunnerTest {
@@ -178,4 +184,189 @@ class TestGenerationRunnerTest {
             assertThat(runner).isNotNull
         }
     }
+
+    @Nested
+    @DisplayName("execute")
+    inner class ExecuteTest {
+
+        @Test
+        @DisplayName("should return Success with artifacts written when the report has no errors")
+        fun shouldReturnSuccessWithoutErrors(@TempDir tempDir: Path) {
+            val result = execute(tempDir, MINIMAL_SPEC, alwaysWriteTests = false)
+
+            assertThat(result).isInstanceOf(TestGenerationResult.Success::class.java)
+            assertThat((result as TestGenerationResult.Success).testsWritten).isTrue()
+            assertThat(tempDir.resolve("out/generated.json")).exists()
+        }
+
+        @Test
+        @DisplayName("should return Failure without artifacts when the report has errors")
+        fun shouldReturnFailureWithoutArtifacts(@TempDir tempDir: Path) {
+            val result = execute(tempDir, FAILING_SPEC, alwaysWriteTests = false)
+
+            assertThat(result).isEqualTo(
+                TestGenerationResult.Failure(
+                    report = (result as TestGenerationResult.Failure).report,
+                    message = "Test Generation failed due to errors. Enable 'always write tests' to force writing tests anyway.",
+                    testsWritten = false,
+                )
+            )
+            assertThat(result.report.errors).hasSize(1)
+            assertThat(tempDir.resolve("out/generated.json")).doesNotExist()
+        }
+
+        @Test
+        @DisplayName("should write artifacts but still return Failure when alwaysWriteTests is enabled")
+        fun shouldStayFailureWhenArtifactsForced(@TempDir tempDir: Path) {
+            val result = execute(tempDir, FAILING_SPEC, alwaysWriteTests = true)
+
+            assertThat(result).isEqualTo(
+                TestGenerationResult.Failure(
+                    report = (result as TestGenerationResult.Failure).report,
+                    message = "Test Generation finished with 1 error(s); artifacts were written because 'always write tests' is enabled.",
+                    testsWritten = true,
+                )
+            )
+            assertThat(tempDir.resolve("out/generated.json")).exists()
+        }
+
+        @Test
+        @DisplayName("should report that nothing was written when no operation produced test cases")
+        fun shouldReportNothingWrittenWithoutSuites(@TempDir tempDir: Path) {
+            val result = execute(tempDir, SPEC_WITHOUT_CASES, alwaysWriteTests = false)
+
+            assertThat(result).isEqualTo(TestGenerationResult.Success((result as TestGenerationResult.Success).report, testsWritten = false))
+            assertThat(result.report.successfulSuites).isEmpty()
+            assertThat(tempDir.resolve("out/generated.json")).doesNotExist()
+        }
+
+        @Test
+        @DisplayName("should not claim that artifacts were forced when no operation produced test cases")
+        fun shouldNotClaimForcedArtifactsWithoutSuites(@TempDir tempDir: Path) {
+            val result = execute(tempDir, FAILING_SPEC_WITHOUT_CASES, alwaysWriteTests = true)
+
+            assertThat(result).isEqualTo(
+                TestGenerationResult.Failure(
+                    report = (result as TestGenerationResult.Failure).report,
+                    message = "Test Generation finished with 1 error(s); no artifacts were written because no operation produced test cases.",
+                    testsWritten = false,
+                )
+            )
+            assertThat(tempDir.resolve("out/generated.json")).doesNotExist()
+        }
+
+        private fun execute(tempDir: Path, spec: String, alwaysWriteTests: Boolean): TestGenerationResult {
+            val specFile = tempDir.resolve("spec.yaml")
+            specFile.writeText(spec)
+            return TestGenerationRunner.withDefaults(Slf4jReporter(testLogger)).execute(
+                config = GeneratorConfig(alwaysWriteTests = alwaysWriteTests),
+                overrides = TestGeneratorOverrides(
+                    specFile = specFile.toString(),
+                    outputDir = tempDir.resolve("out"),
+                    generatorId = GeneratorIds.TEST_SUITE_WRITER,
+                    generatorOptions = mapOf("outputFileName" to "generated.json"),
+                ),
+            )
+        }
+    }
 }
+
+private val MINIMAL_SPEC = """
+    openapi: 3.0.3
+    info:
+      title: Ping
+      version: "1.0"
+    paths:
+      /ping:
+        get:
+          operationId: ping
+          parameters:
+            - name: limit
+              in: query
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 10
+          responses:
+            '200':
+              description: ok
+            '400':
+              description: bad request
+""".trimIndent()
+
+/** The optional array parameter is unrepresentable (minItems above exampleValues.maxArrayItems), so one provider fails. */
+private val FAILING_SPEC = """
+    openapi: 3.0.3
+    info:
+      title: Ping
+      version: "1.0"
+    paths:
+      /ping:
+        get:
+          operationId: ping
+          parameters:
+            - name: limit
+              in: query
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 10
+            - name: bulkIds
+              in: query
+              required: false
+              schema:
+                type: array
+                minItems: 5000
+                items:
+                  type: string
+          responses:
+            '200':
+              description: ok
+            '400':
+              description: bad request
+""".trimIndent()
+
+/** Nothing to violate, so no provider produces a case. */
+private val SPEC_WITHOUT_CASES = """
+    openapi: 3.0.3
+    info:
+      title: Ping
+      version: "1.0"
+    paths:
+      /ping:
+        get:
+          operationId: ping
+          responses:
+            '200':
+              description: ok
+            '400':
+              description: bad request
+""".trimIndent()
+
+/** The only parameter is unrepresentable (minItems above exampleValues.maxArrayItems), so the operation has errors and no cases. */
+private val FAILING_SPEC_WITHOUT_CASES = """
+    openapi: 3.0.3
+    info:
+      title: Ping
+      version: "1.0"
+    paths:
+      /ping:
+        get:
+          operationId: ping
+          parameters:
+            - name: bulkIds
+              in: query
+              required: false
+              schema:
+                type: array
+                minItems: 5000
+                items:
+                  type: string
+          responses:
+            '200':
+              description: ok
+            '400':
+              description: bad request
+""".trimIndent()

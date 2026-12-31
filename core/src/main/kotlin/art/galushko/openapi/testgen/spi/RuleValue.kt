@@ -16,13 +16,14 @@ public data class RuleValue(
     public val value: Any,
 ) {
 
-    public constructor(description: String, value: Any) : this(ArrayDeque(listOf(description)), value)
+    public constructor(description: String, value: Any) : this(ArrayDeque<String>(1).apply { add(description) }, value)
 
     public fun buildDescription(): String = description.joinToString(separator = "")
 
     public fun grow(prefix: String, newValue: Any): RuleValue {
-        val newDescription = ArrayDeque(this.description)
+        val newDescription = ArrayDeque<String>(this.description.size + 1)
         newDescription.addFirst(prefix)
+        newDescription.addAll(this.description)
         return RuleValue(newDescription, newValue)
     }
 

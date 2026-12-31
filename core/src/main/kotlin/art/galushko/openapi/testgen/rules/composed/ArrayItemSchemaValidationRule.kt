@@ -7,6 +7,7 @@ import art.galushko.openapi.testgen.spi.RuleContainer
 import art.galushko.openapi.testgen.spi.RuleValue
 import art.galushko.openapi.testgen.spi.SchemaValidationRule
 import art.galushko.openapi.testgen.testdata.tryGetExample
+import art.galushko.openapi.testgen.util.SchemaCombinations
 import io.swagger.v3.oas.models.media.Schema
 import org.slf4j.LoggerFactory
 
@@ -17,7 +18,8 @@ import org.slf4j.LoggerFactory
  * Output: [RuleValue]s whose descriptions are prefixed with "Array Item " and whose values are arrays with an invalid item.
  * Constraints: applies only to array schemas with items; skips when recursion depth exceeds
  * `TestGenerationSettings.maxSchemaDepth` or when schema cycles are detected via `$ref` or identity-based checks.
- * Determinism: preserves rule order from [RuleContainer] and schema-combination order from `SchemaMerger`.
+ * Determinism: preserves rule order from [RuleContainer] and schema-combination order from `SchemaCombinations`;
+ * rules are applied to the flattened item schema (multi-branch `oneOf`/`anyOf` item constraints are skipped).
  * Settings: `maxSchemaDepth` controls recursion limit (default 10); `maxSchemaCombinations` limits composed-schema
  * expansion; example generation follows `exampleValues` provider order.
  *
@@ -26,8 +28,6 @@ import org.slf4j.LoggerFactory
 internal class ArrayItemSchemaValidationRule(
     private val ruleContainer: RuleContainer,
 ) : SchemaValidationRule {
-    private val log = LoggerFactory.getLogger(ArrayItemSchemaValidationRule::class.java)
-
     override fun getRuleName(): String = "Array Item "
 
     @Suppress("CyclomaticComplexMethod", "ComplexCondition", "ReturnCount")
@@ -53,26 +53,31 @@ internal class ArrayItemSchemaValidationRule(
             return emptySequence()
         }
 
-        return context.schemaMerger.getSchemaFlatCombinations(
-            rawItemSchema,
-            context.depth,
-            context.visitedSchemaRefs.toMutableSet(),
-            updatedContext.combinationBudget,
-        ) {
-            tryGetSchemaFromRef(it, context.openAPI)
-        }.asSequence().flatMap { itemSchema ->
-            val exampleArrayValues = tryGetExample(context, schema, deref) {
-                context.schemaExampleValueGenerator.getExampleArrayValuesByItem("array", deref, itemSchema, context.openAPI)
-            }
-
+        val negativeItems = SchemaCombinations.forNegativeCases(rawItemSchema, context, context.depth, updatedContext.combinationBudget) {
+            (context.schemaPath + "item").joinToString(" -> ")
+        }
+        // The baseline array must stay valid, so it is built from the full item schema; only the mutations use the
+        // flattened (sound) item schema.
+        val exampleArrayValues = tryGetExample(context, schema, deref) {
+            context.schemaExampleValueGenerator.getExampleArrayValues("array", deref, context.openAPI)
+        }
+        val prefix = getRuleName()
+        return negativeItems.schemas.asSequence().flatMap { itemSchema ->
             ruleContainer.getAllRules().asSequence().flatMap { rule ->
-                rule.apply(rawItemSchema, updatedContext).map { value ->
-                    val array = exampleArrayValues.toMutableList()
-                    if (array.isEmpty()) array.add(0, value.value) else array[0] = value.value
-                    value.grow(getRuleName(), array)
+                rule.apply(itemSchema, updatedContext).mapNotNull { negativeItems.isolate(itemSchema, it) }.map { value ->
+                    val array = if (exampleArrayValues.size <= 1) {
+                        listOf(value.value)
+                    } else {
+                        ArrayList(exampleArrayValues).apply { set(0, value.value) }
+                    }
+                    value.grow(prefix, array)
                 }
             }
         }
+    }
+
+    private companion object {
+        private val log = LoggerFactory.getLogger(ArrayItemSchemaValidationRule::class.java)
     }
 }
 

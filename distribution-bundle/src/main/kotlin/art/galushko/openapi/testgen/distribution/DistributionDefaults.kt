@@ -17,6 +17,23 @@ import art.galushko.openapi.testgen.pattern.value.PatternGenerationOptions
  */
 public object DistributionDefaults {
 
+    private val defaultExtractors: List<ModuleSettingsExtractor> = java.util.List.copyOf(
+        listOf(
+            PatternModuleSettingsExtractor,
+        ).sortedBy { it.settingsKey },
+    )
+
+    private val defaultSettings: TestGenerationSettings by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val providers = ExampleValueSettings.DEFAULT_PROVIDER_ORDER.toMutableList()
+        if ("pattern" !in providers) {
+            val insertAt = providers.indexOf("plain-string").takeIf { it >= 0 } ?: providers.size
+            providers.add(insertAt, "pattern")
+        }
+        TestGenerationSettings(
+            exampleValues = ExampleValueSettings(providers = java.util.List.copyOf(providers)),
+        )
+    }
+
     /**
      * Returns the default list of test generation modules.
      *
@@ -42,9 +59,7 @@ public object DistributionDefaults {
      *
      * @return list of extractors sorted by settings key for deterministic processing
      */
-    public fun extractors(): List<ModuleSettingsExtractor> = listOf(
-        PatternModuleSettingsExtractor,
-    ).sortedBy { it.settingsKey }
+    public fun extractors(): List<ModuleSettingsExtractor> = defaultExtractors
 
     /**
      * Returns the default test generation settings with pattern provider enabled.
@@ -55,14 +70,5 @@ public object DistributionDefaults {
      *
      * @return default settings with pattern provider in the provider order
      */
-    public fun settings(): TestGenerationSettings {
-        val providers = ExampleValueSettings.DEFAULT_PROVIDER_ORDER.toMutableList()
-        if ("pattern" !in providers) {
-            val insertAt = providers.indexOf("plain-string").takeIf { it >= 0 } ?: providers.size
-            providers.add(insertAt, "pattern")
-        }
-        return TestGenerationSettings(
-            exampleValues = ExampleValueSettings(providers = providers),
-        )
-    }
+    public fun settings(): TestGenerationSettings = defaultSettings
 }

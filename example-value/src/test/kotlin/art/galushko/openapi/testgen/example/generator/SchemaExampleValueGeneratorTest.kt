@@ -1,7 +1,9 @@
 package art.galushko.openapi.testgen.example.generator
 
 import art.galushko.openapi.testgen.example.config.ExampleValueSettings
+import art.galushko.openapi.testgen.example.providers.PlainStringValueProvider
 import art.galushko.openapi.testgen.example.response.ResponseExampleExtractor
+import art.galushko.openapi.testgen.example.spi.SchemaValueProvider
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.qameta.allure.Allure
 import io.qameta.allure.Description
@@ -31,6 +33,7 @@ import io.swagger.v3.oas.models.responses.ApiResponse
 import io.swagger.v3.oas.models.responses.ApiResponses
 import org.assertj.core.api.Assertions
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -268,6 +271,36 @@ class SchemaExampleValueGeneratorTest {
         assertThat(result).containsExactly("a", "b", "c")
     }
 
+    fun collidingUniqueItemProvider(): Stream<Arguments> = Stream.of(
+        Arguments.of(StringSchema().minLength(1).example("b"), 2, listOf("b", "c")),
+        Arguments.of(NumberSchema().maximum(BigDecimal(8)).example(BigDecimal(7)), 2, listOf(BigDecimal(7), BigDecimal(6))),
+        Arguments.of(IntegerSchema().minimum(BigDecimal.ONE).maximum(BigDecimal(3)).example(3), 3, listOf(3, BigDecimal(2), BigDecimal.ONE)),
+        Arguments.of(BooleanSchema(), 3, listOf(true, false, true)),
+    )
+
+    @ParameterizedTest
+    @MethodSource("collidingUniqueItemProvider")
+    @DisplayName("getExampleArrayValuesByItem should step over variations that repeat an explicit item example")
+    fun uniqueItemsShouldNotRepeatExplicitExample(itemSchema: Schema<*>, minItems: Int, expected: List<Any>) {
+        val arraySchema = ArraySchema().minItems(minItems).uniqueItems(true)
+
+        val result = getExampleArrayValuesByItem(name = "items", arraySchema = arraySchema, itemSchema = itemSchema, openAPI = OpenAPI())
+
+        assertThat(result).isEqualTo(expected)
+    }
+
+    @Test
+    @DisplayName("nested uniqueItems arrays that cannot vary should not be generated again")
+    fun nestedUniqueArraysShouldNotMultiplyWork() {
+        var providedValues = 0
+        val countingGenerator = SchemaExampleValueGenerator(listOf(SchemaValueProvider { _, variationIndex -> providedValues++; "v$variationIndex" }))
+        val nested = generateSequence<Schema<*>>(StringSchema()) { ArraySchema().items(it).minItems(2).uniqueItems(true) }.elementAt(6)
+
+        countingGenerator.getExampleArrayValues("items", nested, OpenAPI())
+
+        assertThat(providedValues).isEqualTo(64)
+    }
+
     @Test
     @DisplayName("getExampleArrayValuesByItem should respect maxExampleDepth")
     @Description("Verifies that getExampleArrayValuesByItem returns empty when depth exceeds the limit")
@@ -420,7 +453,7 @@ class SchemaExampleValueGeneratorTest {
             ),
             createOpenAPI(),
             400,
-            ObjectMapper().readTree("{\"message\":\"oops\"}")
+            mapOf("message" to "oops")
         ),
         Arguments.of(
             "MediaType.example as plain string",
@@ -2447,5 +2480,256 @@ class SchemaExampleValueGeneratorTest {
                 "nickname" to "a"
             )
         )
+    }
+
+    @Test
+    @DisplayName("non-unique array generation clones nested maps and lists without aliasing")
+    @Suppress("UNCHECKED_CAST")
+    fun nonUniqueArrayClonesNestedMapsAndListsWithoutAliasing() {
+        val nestedArray = ArraySchema().items(StringSchema().example("tag")).minItems(1)
+        val itemObject = ObjectSchema().apply {
+            addProperty("name", StringSchema().example("item"))
+            addProperty("tags", nestedArray)
+            required = listOf("name", "tags")
+        }
+        val arraySchema = ArraySchema().items(itemObject).minItems(3)
+
+        val result = getExampleArrayValues("items", arraySchema, createOpenAPI())
+
+        assertThat(result).hasSize(3)
+        val first = result[0] as MutableMap<String, Any>
+        val second = result[1] as MutableMap<String, Any>
+        assertThat(first).isEqualTo(second)
+        assertThat(first).isNotSameAs(second)
+        first["name"] = "mutated"
+        assertThat(second["name"]).isEqualTo("item")
+    }
+
+    @Test
+    @DisplayName("array generation handles cyclic provider values without StackOverflowError and avoids sharing mutable Numbers")
+    fun arrayGenerationHandlesCyclicAndMutableProviderValues() {
+        val cyclicProvider = art.galushko.openapi.testgen.example.spi.SchemaValueProvider { _, _ ->
+            val m = LinkedHashMap<String, Any>()
+            m["self"] = m
+            m
+        }
+        val cyclicGenerator = SchemaExampleValueGenerator(listOf(cyclicProvider))
+        val singletonResult = cyclicGenerator.getExampleArrayValues("items", ArraySchema().items(StringSchema()).minItems(1), createOpenAPI())
+        assertThat(singletonResult).hasSize(1)
+        val multiCyclicResult = cyclicGenerator.getExampleArrayValues("items", ArraySchema().items(StringSchema()).minItems(2), createOpenAPI())
+        assertThat(multiCyclicResult).hasSize(2)
+        assertThat(multiCyclicResult[0]).isNotSameAs(multiCyclicResult[1])
+
+        val mutableNumberProvider = art.galushko.openapi.testgen.example.spi.SchemaValueProvider { _, _ ->
+            java.util.concurrent.atomic.AtomicInteger(1)
+        }
+        val mutableGenerator = SchemaExampleValueGenerator(listOf(mutableNumberProvider))
+        val numbers = mutableGenerator.getExampleArrayValues("nums", ArraySchema().items(IntegerSchema()).minItems(2), createOpenAPI())
+        assertThat(numbers).hasSize(2)
+        assertThat(numbers[0]).isNotSameAs(numbers[1])
+    }
+
+    @Test
+    @DisplayName("getExampleValueWithOptions honors both lower and higher maxStringLength overrides")
+    fun getExampleValueWithOptionsHonorsMaxStringLengthOverride() {
+        val boundedGenerator = SchemaExampleValueGeneratorFactory().create(ExampleValueSettings(maxStringLength = 10))
+        val schema = StringSchema().minLength(5)
+
+        assertThatThrownBy {
+            boundedGenerator.getExampleValueWithOptions(
+                "s",
+                schema,
+                createOpenAPI(),
+                SchemaExampleValueGeneratorOptions(maxStringLength = 4),
+            )
+        }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("exceeds exampleValues.maxStringLength 4")
+
+        val longSchema = StringSchema().minLength(12)
+        val generated = boundedGenerator.getExampleValueWithOptions(
+            "s",
+            longSchema,
+            createOpenAPI(),
+            SchemaExampleValueGeneratorOptions(maxStringLength = 20),
+        ) as String
+        assertThat(generated).hasSize(12)
+    }
+
+    @Test
+    @DisplayName("pattern provider exceeding maxStringLength fails fast instead of returning oversize value")
+    fun patternProviderExceedingMaxStringLengthFailsFast() {
+        val fakePatternProvider = art.galushko.openapi.testgen.example.spi.SchemaValueProvider { schema, _ ->
+            if (schema.pattern != null && (schema.maxLength == null || schema.maxLength >= 12)) {
+                "abcdefghijkl"
+            } else {
+                null
+            }
+        }
+        val gen = SchemaExampleValueGenerator(
+            valueProviders = listOf(fakePatternProvider, art.galushko.openapi.testgen.example.providers.PlainStringValueProvider(maxStringLength = 4)),
+            options = SchemaExampleValueGeneratorOptions(maxStringLength = 4),
+        )
+
+        assertThatThrownBy {
+            gen.getExampleValue("code", StringSchema().pattern("^[a-z]{12}$"), createOpenAPI())
+        }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("exceeding exampleValues.maxStringLength 4")
+    }
+
+    @Test
+    @DisplayName("custom provider sees the same schema with a lower maxLength when its pattern value is too long")
+    fun customProviderSeesTheSameSchemaWhenAskedForShorterValue() {
+        val sampleProvider = SchemaValueProvider { schema, _ ->
+            val sample = schema.extensions?.get("x-sample") as? String
+            if (schema is StringSchema) sample?.take(schema.maxLength ?: sample.length) else null
+        }
+        val generator = SchemaExampleValueGenerator(
+            valueProviders = listOf(sampleProvider),
+            options = SchemaExampleValueGeneratorOptions(maxStringLength = 4),
+        )
+        val schema = StringSchema().apply {
+            pattern = "^[a-z]+$"
+            addExtension("x-sample", "abcdefgh")
+        }
+
+        assertThat(generator.getExampleValue("code", schema, createOpenAPI())).isEqualTo("abcd")
+        assertThat(schema.maxLength as Int?).isNull()
+    }
+
+    @Test
+    @DisplayName("plain strings follow maxStringLength of the generator when their own limit is higher")
+    fun plainStringsFollowTheLimitOfTheGenerator() {
+        val generator = SchemaExampleValueGenerator(
+            valueProviders = listOf(PlainStringValueProvider(validCharsString = "x")),
+            options = SchemaExampleValueGeneratorOptions(maxStringLength = 4),
+        )
+
+        val value = generator.getExampleValue("code", StringSchema().pattern("^x+$"), createOpenAPI(), variationIndex = 5)
+
+        assertThat(value).isEqualTo("xxxx")
+    }
+
+    @Test
+    @DisplayName("maxStringLength does not cut enum and format values of a schema with a pattern")
+    fun maxStringLengthDoesNotCutFixedValues() {
+        val generator = SchemaExampleValueGeneratorFactory().create(ExampleValueSettings(maxStringLength = 4))
+        val examples = listOf(
+            StringSchema().apply { enum = listOf("abcdefgh") },
+            StringSchema().format("uuid"),
+            StringSchema().format("email"),
+            StringSchema().format("date"),
+            StringSchema().format("date-time"),
+        ).map { generator.getExampleValue("code", it.pattern("^.+$"), createOpenAPI()) }
+
+        assertThat(examples).containsExactly(
+            "abcdefgh",
+            "d5a5495b-cbdc-4237-a66e-000000000000",
+            "test0@example.com",
+            "2025-05-05",
+            "2025-05-05T17:32:28Z",
+        )
+    }
+
+    @Test
+    @DisplayName("should reject exclusively-null enum, const: null, and type: null instead of falling back to string")
+    fun shouldRejectExclusivelyNullConstraints() {
+        val allNullEnum = StringSchema().apply {
+            nullable = true
+            enum = listOf(null)
+        }
+        assertThatThrownBy {
+            generator.getExampleValue("status", allNullEnum, createOpenAPI())
+        }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("Enum for status contains only null values and cannot produce a non-null example")
+
+        val allNullNodeEnum = Schema<Any>().apply {
+            type = "string"
+            enum = listOf(com.fasterxml.jackson.databind.node.NullNode.instance)
+        }
+        assertThatThrownBy {
+            generator.getExampleValue("statusNode", allNullNodeEnum, createOpenAPI())
+        }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("Enum for statusNode contains only null values and cannot produce a non-null example")
+
+        val nullConst = io.swagger.v3.oas.models.media.JsonSchema().apply {
+            types = setOf("string", "null")
+            setConst(com.fasterxml.jackson.databind.node.NullNode.instance)
+        }
+        assertThatThrownBy {
+            generator.getExampleValue("constField", nullConst, createOpenAPI())
+        }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("Const for constField is null and cannot produce a non-null example")
+
+        val nullOnlyTypes = io.swagger.v3.oas.models.media.JsonSchema().apply {
+            types = setOf("null")
+        }
+        assertThatThrownBy {
+            generator.getExampleValue("nullTypes", nullOnlyTypes, createOpenAPI())
+        }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("Schema for nullTypes allows only null and cannot produce a non-null example")
+
+        val nullOnlyType = Schema<Any>().apply {
+            type = "null"
+        }
+        assertThatThrownBy {
+            generator.getExampleValue("nullType", nullOnlyType, createOpenAPI())
+        }.isInstanceOf(IllegalStateException::class.java)
+            .hasMessage("Schema for nullType allows only null and cannot produce a non-null example")
+    }
+
+    @Test
+    @DisplayName("should select non-null enum values, skip leading NullNode in examples, and preserve container nulls")
+    fun shouldHandleMixedNullsAndTemporalExamples() {
+        val mixedEnum = StringSchema().apply {
+            nullable = true
+            enum = listOf(null, "zeta")
+        }
+        assertThat(generator.getExampleValue("mixed", mixedEnum, createOpenAPI())).isEqualTo("zeta")
+
+        val fallbackGenerator = SchemaExampleValueGeneratorFactory().create(
+            ExampleValueSettings(useSchemaExampleFallback = true, includeOptionalExampleProperties = true)
+        )
+        val oas31Examples = io.swagger.v3.oas.models.media.JsonSchema().apply {
+            types = setOf("string", "null")
+            examples = listOf(
+                com.fasterxml.jackson.databind.node.NullNode.instance,
+                com.fasterxml.jackson.databind.node.TextNode("picked"),
+            )
+        }
+        assertThat(fallbackGenerator.getExampleValue("ex", oas31Examples, createOpenAPI())).isEqualTo("picked")
+
+        val objWithNullExample = ObjectSchema().apply {
+            addProperty("onlyNullExample", Schema<Any>().apply {
+                type = "string"
+                example = com.fasterxml.jackson.databind.node.NullNode.instance
+                examples = listOf(com.fasterxml.jackson.databind.node.NullNode.instance)
+                setDefault(com.fasterxml.jackson.databind.node.NullNode.instance)
+            })
+            addProperty("validExample", StringSchema().example("ok"))
+        }
+        assertThat(fallbackGenerator.getExampleValue("obj", objWithNullExample, createOpenAPI()))
+            .isEqualTo(mapOf("validExample" to "ok"))
+
+        val explicitMapWithNull = ObjectSchema().apply {
+            example = ObjectMapper().readTree("""{"a":1,"b":null}""")
+        }
+        assertThat(generator.getExampleValue("withNull", explicitMapWithNull, createOpenAPI()))
+            .isEqualTo(linkedMapOf<String, Any?>("a" to 1, "b" to null))
+
+        val dateTimeSchema = io.swagger.v3.oas.models.media.DateTimeSchema().apply {
+            example = java.time.OffsetDateTime.parse("2023-12-25T10:15:00Z")
+        }
+        assertThat(generator.getExampleValue("ts", dateTimeSchema, createOpenAPI()))
+            .isEqualTo("2023-12-25T10:15:00Z")
+
+        val dateSchema = io.swagger.v3.oas.models.media.DateSchema().apply {
+            example = java.util.Date.from(java.time.Instant.parse("2023-12-25T00:00:00Z"))
+        }
+        assertThat(generator.getExampleValue("d", dateSchema, createOpenAPI())).isEqualTo("2023-12-25")
+
+        val rawByteSchema = io.swagger.v3.oas.models.media.ByteArraySchema().apply {
+            example = byteArrayOf(1, 2)
+        }
+        assertThat(generator.getExampleValue("bytes", rawByteSchema, createOpenAPI())).isEqualTo("AQI=")
     }
 }

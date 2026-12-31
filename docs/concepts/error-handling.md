@@ -1,52 +1,37 @@
 ---
-description: Error handling strategy using explicit result types (Outcome, GenerationReport) to support best-effort behavior without hiding failures. Covers error modes, error aggregation, and the alwaysWriteTests option.
+description: Explicit error handling with Outcome, GenerationReport, ErrorMode, operation-level error boundaries, and alwaysWriteTests semantics.
 ---
 
 # Error handling
 
-Generation uses explicit result types to support best-effort behavior without hiding failures.
+Generation models failures as explicit values (`Outcome` and `GenerationReport`) so one broken operation does not hide other problems or silently pass a build.
 
-## Outcome
+## Core types
 
-`Outcome<T>` is the primary result type used internally:
+- **`Outcome<T>`.** Public sealed result type returned by providers: `Success<T>` (value, no errors), `PartialSuccess<T>` (value plus errors), or `Failure` (errors only). Providers wrap work in `runProviderSafely` rather than throwing.
+- **`GenerationReport`.** Spec-wide summary containing `successfulSuites`, `errors` (`GenerationError` entries with `ErrorContext`), `summary` (lists of successful, partial, failed, and not-tested operations), and `hasErrors`.
+- **`ErrorMode`.** `FAIL_FAST` stops on the first error. `COLLECT_ALL` (default) stops generation after an operation pushes total errors to `maxErrors` (default `100`), skipping later operations.
 
-- `Success`: result with no errors
-- `PartialSuccess`: result plus errors (best-effort)
-- `Failure`: errors only, no usable result
+## Operation error boundary
 
-Providers should return `Outcome` rather than throwing.
-
-## GenerationReport
-
-Across the whole spec, results are aggregated into a `GenerationReport`:
-
-- `successfulSuites`: generated suites
-- `errors`: collected `GenerationError` entries
-- `summary`: operation lists for success/partial/failure/not-tested
-
-## Error modes
-
-`ErrorMode` controls how the report builder behaves:
-
-- `FAIL_FAST`: stop on the first error
-- `COLLECT_ALL`: collect errors up to `maxErrors` (default: 100)
+Each provider converts its own exceptions (including `maxSchemaCombinations` budget overruns) into `Outcome.Failure` via `runProviderSafely`. `DefaultTestSuiteGenerator` checks `maxTestCasesPerOperation` outside providers and catches `BudgetExceededException` into a structured `GenerationError`, marking that operation failed and continuing remaining operations according to `errorMode`.
 
 ## alwaysWriteTests
 
-By default, artifacts are written only when generation succeeds.
-If you want outputs even when the report contains errors, enable `alwaysWriteTests` (CLI: `--always-write-test`).
-When enabled, artifact writing becomes the success condition for CLI/Gradle execution, while the generated report and logs still include the underlying errors.
+By default, artifacts are written only when `GenerationReport.hasErrors` is `false`. Enabling `alwaysWriteTests` (CLI `--always-write-test`) writes whatever suites succeeded so you can inspect partial output, but the run still fails:
 
-## Example errors
+- CLI exits with code `1`.
+- Gradle fails the `generateOpenApiTests` task.
+- `TestGenerationRunner` returns `TestGenerationResult.Failure` with `testsWritten = true`, or `false` when no operation produced test cases.
 
-### Budget exceeded error
+## Example report payloads
 
-When `maxSchemaCombinations` is exceeded during request body validation:
+`GenerationError` from a combination budget overrun:
 
 ```json
 {
   "providerClass": "art.galushko.openapi.testgen.providers.body.RequestBodySchemaValidationTestProvider",
-  "message": "Budget exceeded for POST /partial-success:\n  Generated: 5 schema combinations\n  Limit: 3\n\nPossible solutions:\n  1. Increase the limit by setting testGenerationSettings.maxSchemaCombinations to a higher value\n  2. Simplify the OpenAPI schema by reducing nested oneOf/anyOf/allOf structures\n  3. Use ignoreTestCases or ignoreSchemaValidationRules to exclude specific scenarios\n",
+  "message": "Budget exceeded for POST /partial-success:\n  Generated: 5 schema combinations\n  Limit: 3\n...",
   "context": {
     "operation": {
       "path": "/partial-success",
@@ -58,16 +43,10 @@ When `maxSchemaCombinations` is exceeded during request body validation:
 }
 ```
 
-This error occurs when complex composed schemas (`oneOf`/`anyOf`/`allOf`) generate more combinations than the configured limit. The error message includes actionable solutions.
-
-### GenerationReport with partial success
-
-When some operations succeed while others have errors:
+Excerpt of `GenerationReport.summary` and `hasErrors` for a partial-success run (`successfulSuites` and `errors` omitted):
 
 ```json
 {
-  "successfulSuites": [...],
-  "errors": [...],
   "summary": {
     "totalOperations": 2,
     "successfulOperations": [
@@ -85,10 +64,8 @@ When some operations succeed while others have errors:
 }
 ```
 
-The `summary` section provides a quick overview of which operations succeeded, partially succeeded, or failed entirely.
-
 ## Related docs
 
-- [Model: Error types](../reference/model.md#error-types) - Complete error type hierarchy
-- [Budget controls](architecture.md#budget-controls) - Tuning budget limits
-- [Troubleshooting](../how-to/troubleshooting.md) - Common error resolution
+- [Model error types](../reference/model.md#error-types)
+- [Troubleshooting](../how-to/troubleshooting.md)
+- [Architecture](architecture.md#budget-controls)

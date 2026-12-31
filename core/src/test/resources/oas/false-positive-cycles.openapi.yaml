@@ -27,23 +27,17 @@ components:
       required: [to, subject]
       properties:
         to:
-          anyOf:
+          allOf:
             - $ref: '#/components/schemas/Recipient'
-            - type: array
-              items:
-                $ref: '#/components/schemas/Recipient'
+            - description: to recipient
         cc:
-          anyOf:
+          allOf:
             - $ref: '#/components/schemas/Recipient'
-            - type: array
-              items:
-                $ref: '#/components/schemas/Recipient'
+            - description: cc recipient
         bcc:
-          anyOf:
+          allOf:
             - $ref: '#/components/schemas/Recipient'
-            - type: array
-              items:
-                $ref: '#/components/schemas/Recipient'
+            - description: bcc recipient
         subject:
           type: string
           minLength: 1

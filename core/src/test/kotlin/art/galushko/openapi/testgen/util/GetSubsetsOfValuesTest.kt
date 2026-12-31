@@ -4,6 +4,7 @@ import io.qameta.allure.Epic
 import io.qameta.allure.Feature
 import io.qameta.allure.Story
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -406,6 +407,16 @@ class GetSubsetsOfValuesTest {
         }
 
         @Test
+        @DisplayName("Should accept 16 elements and reject 17")
+        fun testElementLimit() {
+            assertThat(getSubsetsOfValues((1..16).toList())).hasSize((1 shl 16) - 2)
+
+            assertThatThrownBy { getSubsetsOfValues((1..17).toList()) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage("Cannot enumerate subsets of 17 elements (limit: 16); reduce the number of security schemes or scopes")
+        }
+
+        @Test
         @DisplayName("Should not create duplicate references")
         fun testNoDuplicateReferences() {
             val input = listOf("a", "b")
@@ -447,6 +458,13 @@ class GetSubsetsOfValuesTest {
             assertEquals(listOf("a", "c"), result[5])
             // mask 6: {b, c}
             assertEquals(listOf("b", "c"), result[6])
+        }
+
+        @Test
+        @DisplayName("Should return the documented subsets of [1, 2, 3]")
+        fun testDocumentedExample() {
+            assertThat(getSubsetsOfValues(listOf(1, 2, 3)))
+                .containsExactly(listOf(1), listOf(2), listOf(1, 2), listOf(3), listOf(1, 3), listOf(2, 3))
         }
 
         @Test

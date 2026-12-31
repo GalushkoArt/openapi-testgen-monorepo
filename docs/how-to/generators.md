@@ -1,106 +1,54 @@
 ---
-description: Configure built-in generators (template and test-suite-writer), create custom Mustache templates, and integrate with RestAssured and Spring Boot.
+description: Configure the built-in template and test-suite-writer generators, write custom Mustache templates, and integrate with RestAssured and Spring Boot 3 or 4.
 ---
 
 # Generators
 
-The generator determines the output format of your test suites. Two built-in generators are available:
+Select the output backend with `generator`:
 
-- **`template`** -- renders source-code tests (Java/Kotlin) from Mustache templates
-- **`test-suite-writer`** -- writes JSON/YAML data files containing `TestSuite` structures
+- `template` renders Java, Kotlin, or custom source files from Mustache templates.
+- `test-suite-writer` writes JSON or YAML test suites for data-driven runners.
 
 ## Template generator
 
-The `template` generator renders tests from Mustache templates.
-
-### When to use it
-
-Use the template generator when you want source-code tests (Java/Kotlin) that can be compiled and executed as part of your test suite.
-
-### Generator id
-
-- `generator = "template"`
-
-### Generator options
-
-Options are provided via `generatorOptions`.
-
-#### `templateSet`
-
-Select a built-in template set:
-
-- `restassured-java` (default)
-- `restassured-kotlin`
-
-#### `templateVariables`
-
-`templateVariables` is a map of values available to templates as `customVariables.*`.
-
-Built-in RestAssured templates use:
-
-- `package`: optional package declaration
-- `baseUrl`: assigned to `RestAssured.baseURI`
-- `springBootTest`: when truthy, emits Spring Boot test annotations/imports
-
-Example (CLI):
-
-```bash
-openapi-testgen \
-  --spec-file ./openapi.yaml \
-  --output-dir ./build/generated-tests \
-  --generator template \
-  --generator-option templateSet=restassured-java \
-  --generator-option templateVariables.package=com.example.generated \
-  --generator-option templateVariables.baseUrl=http://localhost:8080
-```
-
-Example (Gradle):
-
-```kotlin
-openApiTestGenerator {
-    generator.set("template")
-    generatorOptions.putAll(
-        mapOf(
-            "templateSet" to "restassured-java",
-            "templateVariables" to mapOf(
-                "package" to "com.example.generated",
-                "baseUrl" to "http://localhost:8080",
-            ),
-        )
-    )
-}
-```
-
-#### Output control
-
-Output naming and write behavior are controlled by template generator options (for example, `outputFileNamePattern`, `writeMode`, `fileHeaderComment`).
-
-Note: `className` is derived from `operationName` (operationId). When operationId is missing, the generator uses HTTP method + path and normalizes the result into a valid identifier by treating non-alphanumeric characters as word separators.
+Set `generator` to `template` to emit compilable test classes from Mustache templates. Built-in sets (`restassured-java`, `restassured-kotlin`) target RestAssured with JUnit Jupiter (JUnit 5 and JUnit 6) and support Spring Boot 3 (Jackson 2) and Spring Boot 4 (Jackson 3).
 
 ### Template generator options
 
+Configure options under `generatorOptions` (YAML/Gradle) or `--generator-option` (CLI). Unknown keys fail generation; `templateVariables` stays free-form.
+
 | Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `templateSet` | String | `restassured-java` | Built-in template set id (for example, `restassured-java`, `restassured-kotlin`). |
-| `classTemplatePath` | String | `templates/{{templateSet}}/class.mustache` | Mustache class template path. Supports `{{templateSet}}`. |
-| `customTemplateDir` | String | `null` | Filesystem directory containing user templates. |
+|---|---|---|---|
+| `templateSet` | String | `restassured-java` | Built-in template set (`restassured-java`, `restassured-kotlin`). |
+| `classTemplatePath` | String | `templates/{{templateSet}}/class.mustache` | Class template path; supports `{{templateSet}}`. |
+| `customTemplateDir` | String | `null` | Filesystem directory for custom Mustache templates. |
 | `templateVariables` | Map | `{}` | Variables exposed to templates as `customVariables.*`. |
-| `templateVariables.classSuffix` | String | `Test` | Suffix appended to generated class names. |
-| `templateVariables.methodPrefix` | String | `""` | Prefix prepended to generated method names. |
-| `templateVariables.methodSuffix` | String | `""` | Suffix appended to generated method names. |
-| `outputFileExtension` | String | inferred | Usually `java` or `kt`; set it explicitly for custom template sets. |
-| `outputFileNamePattern` | String | `{{className}}.{{outputFileExtension}}` | Output naming pattern. Supports `{{className}}` and `{{outputFileExtension}}`. |
-| `writeMode` | String | `OVERWRITE` | `OVERWRITE` or `SKIP_IF_EXISTS`. |
-| `fileHeaderComment` | String | `null` | Optional header string exposed to templates. |
+| `templateVariables.package` | String | unset | Package declaration for generated classes. |
+| `templateVariables.baseUrl` | String | `""` | Assigned to `RestAssured.baseURI`; set it so generated tests target your host. |
+| `templateVariables.springBootTest` | Boolean | `false` | Emits `@SpringBootTest` and `@Autowired` JSON mapper (defaults to `true` when `springBootVersion` is set). |
+| `templateVariables.springBootVersion` | Number / String | `null` | `3` or `4` (or full version such as `"4.2.1"`). `4` selects Jackson 3 by default. |
+| `templateVariables.jacksonVersion` | Number / String | `null` | `2` or `3`. Overrides the Jackson line (`ObjectMapper` vs `JsonMapper`). |
+| `templateVariables.classSuffix` | String | `Test` | Suffix appended to sanitized class names. |
+| `templateVariables.methodPrefix` | String | `""` | Prefix prepended to sanitized method names. |
+| `templateVariables.methodSuffix` | String | `""` | Suffix appended to sanitized method names. |
+| `outputFileExtension` | String | inferred | Usually `java` or `kt`; required when template set name includes neither. |
+| `outputFileNamePattern` | String | `{{className}}.{{outputFileExtension}}` | File name pattern supporting `{{className}}` and `{{outputFileExtension}}`. Without `{{className}}` it fits a single operation only. |
+| `writeMode` | String | `OVERWRITE` | `OVERWRITE` or `SKIP_IF_EXISTS`. Neither removes stale files from removed or filtered operations (run `./gradlew clean` or use a fresh directory). |
+| `fileHeaderComment` | String | `null` | Optional file header comment exposed to templates. |
 
-### Example: request body validation test
+Built-in rendering behavior:
 
-Excerpt from `samples/java-spring-rest-assured/src/test/java/art/galushko/java/spring/rest/assured/CreateOrderTest.java`:
+- Tests assert the HTTP status code only by default and emit `expectedBody` as a comment. Set `testGenerationSettings.responseAssertion` to `EXACT` to emit `assertExpectedJsonBody(...)` for JSON bodies.
+- Headers, path parameters, query parameters, and cookies (`requestSpec.cookie(...)`) are all rendered. `Content-Type` comes from `requestBodyMediaType` (defaulting to `application/json` for `POST`, `PUT`, `PATCH`), and `Accept` comes from `responseBodyMediaType`.
+- Built-in templates handle JSON-like payloads automatically and pass scalar non-JSON bodies through as raw literals. Structured non-JSON request bodies emit `@Disabled("...")` with a reason and log disabled counts per class.
+- Class names derive from `operationName` (or HTTP method and path), sanitize non-alphanumeric separators, guard imported type collisions, and fail generation before writing any file when two operations lead to the same output file (`Output file collision: ...`). Method names are deduplicated per class.
+
+Example output excerpt (`samples/java-spring-rest-assured/.../CreateOrderTest.java`):
 
 ```java
 @Test
 @DisplayName("Incorrect Request Body: Missed Required Object Properties items")
-public void incorrectRequestBodyMissedRequiredObjectPropertiesItems()  {
+public void incorrectRequestBodyMissedRequiredObjectPropertiesItems() {
     RequestSpecification requestSpec = RestAssured.given();
     requestSpec.header("X-API-Key", "test-api-key-123");
     requestSpec.header("Content-Type", "application/json");
@@ -110,32 +58,14 @@ public void incorrectRequestBodyMissedRequiredObjectPropertiesItems()  {
 
     Response response = requestSpec.post("/orders");
     response.then().statusCode(400);
-
-    String responseBody = response.getBody().asString();
-    String expectedBodyJson = "{\"code\":\"bad_request\",\"message\":\"Invalid input\"}";
-    assertExpectedBody(expectedBodyJson, responseBody);
 }
 ```
-
-!!! note "Request/response media type headers"
-    Built-in RestAssured templates set:
-    - `Content-Type` from `TestCase.requestBodyMediaType` (fallback: `application/json` for `POST`/`PUT`/`PATCH` when unset)
-    - `Accept` from `TestCase.responseBodyMediaType` when present
-
-!!! note "Built-in RestAssured media type support"
-    Built-in RestAssured templates are JSON-first:
-    - JSON-like request and response bodies (`application/json`, `text/json`, `+json`) are rendered and asserted automatically
-    - Non-JSON scalar/string request bodies are passed through as raw literals
-    - Non-JSON structured request or response bodies emit TODO guidance plus a placeholder/request preview instead of specialized XML/form/text helpers
 
 ### RestAssured integration
 
-The built-in Mustache templates include RestAssured-based template sets:
+<a id="templatevariables"></a>
 
-- `restassured-java`
-- `restassured-kotlin`
-
-Built-in templates read `baseUrl` from `templateVariables`. This is required for RestAssured to know where to send requests.
+Built-in RestAssured sets (`restassured-java`, `restassured-kotlin`) assign `templateVariables.baseUrl` to `RestAssured.baseURI` (empty string if omitted). Set `package` and `baseUrl` for runnable tests:
 
 ```kotlin
 openApiTestGenerator {
@@ -151,376 +81,162 @@ openApiTestGenerator {
     )
 }
 ```
-
-For CLI usage, see the [template variables](#templatevariables) section above.
-
-**Samples:**
-
-- [Java Spring RestAssured sample](../samples/java-spring-rest-assured.md)
-- [Kotlin Spring RestAssured sample](../samples/kotlin-spring-rest-assured.md)
 
 ### Spring Boot integration
 
-If you want generated tests to run as Spring Boot tests, enable the template variable `springBootTest`.
+- **Spring Boot 3 (Jackson 2).** Set `springBootTest` to `true` (or `springBootVersion` to `3`). Templates emit `@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)` and inject `com.fasterxml.jackson.databind.ObjectMapper`.
+- **Spring Boot 4 (Jackson 3).** Set `springBootVersion` to `4` (or `"4.2.1"`). Templates imply `@SpringBootTest` (unless `springBootTest` is explicitly `false`) and emit `tools.jackson.databind.json.JsonMapper`, `tools.jackson.core.JacksonException`, and `asString()`.
+- **Jackson override.** Set `jacksonVersion` to `3` for non-Spring Jackson 3 tests, or combine `springBootVersion: 4` with `jacksonVersion: 2` when using `spring-boot-jackson2`.
 
-Built-in RestAssured templates use `customVariables.springBootTest` to include Spring Boot annotations/imports. The templates use `SpringBootTest.WebEnvironment.DEFINED_PORT` -- configure your app under test accordingly.
-
-```kotlin
-openApiTestGenerator {
-    generator.set("template")
-    generatorOptions.putAll(
-        mapOf(
-            "templateSet" to "restassured-java",
-            "templateVariables" to mapOf(
-                "package" to "com.example.generated",
-                "baseUrl" to "http://localhost:8080",
-                "springBootTest" to true,
-            ),
-        )
-    )
-}
-```
-
-**Samples:**
-
-- [Java Spring RestAssured sample](../samples/java-spring-rest-assured.md)
-- [Kotlin Spring RestAssured sample](../samples/kotlin-spring-rest-assured.md)
-
----
+See the [Spring Boot 3 Java](../samples/java-spring-rest-assured.md), [Spring Boot 3 Kotlin](../samples/kotlin-spring-rest-assured.md), [Spring Boot 4 Java](../samples/java-spring-boot-4-rest-assured.md), and [Spring Boot 4 Kotlin](../samples/kotlin-spring-boot-4-rest-assured.md) samples.
 
 ## Custom Mustache templates
 
-The template generator can load templates from a custom directory, giving you full control over the generated test code.
-
-### When to use custom templates
-
-Custom templates are useful when you need:
-
-- Different test framework (TestNG, Kotest, Spock, etc.)
-- Custom assertions or matchers
-- Additional test setup/teardown logic
-- Different code style or conventions
-- Integration with custom test utilities
-- Output in languages other than Java/Kotlin
-
-### Template directory structure
-
-Create a directory with your custom templates:
-
-```
-templates/
-├── class.mustache     # Main class template (required)
-└── method.mustache    # Test method partial (optional, included via {{> method}})
-```
-
-The `class.mustache` template is the entry point. You can split reusable parts into partials and include them using `{{> partialName}}` syntax.
-
-### Configuration
-
-#### Configure custom templates in the Gradle DSL
-
-```kotlin
-openApiTestGenerator {
-    specFile.set("openapi.yaml")
-    outputDir.set(layout.projectDirectory.dir("src/test/kotlin/generated"))
-    generator.set("template")
-    generatorOptions.putAll(
-        mapOf(
-            "templateSet" to "restassured-kotlin",
-            "customTemplateDir" to "templates",
-            "classTemplatePath" to "class.mustache",
-            "outputFileExtension" to "kt",
-            "templateVariables" to mapOf(
-                "package" to "com.example.generated",
-                "baseUrl" to "http://localhost:8080/v1",
-                "springBootTest" to "true",
-            ),
-        )
-    )
-}
-```
-
-#### Configure custom templates with the CLI
-
-```bash
-openapi-testgen \
-  --spec-file openapi.yaml \
-  --output-dir ./generated \
-  --generator template \
-  --generator-option customTemplateDir=./templates \
-  --generator-option classTemplatePath=class.mustache \
-  --generator-option outputFileExtension=kt \
-  --generator-option templateVariables.package=com.example.generated \
-  --generator-option templateVariables.baseUrl=http://localhost:8080
-```
-
-#### Configure custom templates in the YAML config
+Point `customTemplateDir` at a directory containing `class.mustache` and optional partials (for example `method.mustache`, included via `{{> method}}`) to target another framework, assertion style, or language.
 
 ```yaml
 generator: template
 generatorOptions:
-    customTemplateDir: "./templates"
-    classTemplatePath: "class.mustache"
-    outputFileExtension: "kt"
-    templateVariables:
-        package: "com.example.generated"
-        baseUrl: "http://localhost:8080/v1"
-        springBootTest: "true"
+  customTemplateDir: "./templates"
+  classTemplatePath: "class.mustache"
+  outputFileExtension: "kt"
+  templateVariables:
+    package: "com.example.generated"
+    baseUrl: "http://localhost:8080/v1"
+    springBootTest: true
 ```
 
 ### Available template variables
 
-#### Class-level context
+Class-level context:
 
-| Variable            | Type   | Description                                       |
-|---------------------|--------|---------------------------------------------------|
-| `className`         | String | Generated class name (e.g., `ListUsersTest`)      |
-| `operationName`     | String | OpenAPI operation name                            |
-| `operationPath`     | String | API endpoint path                                 |
-| `methods`           | Array  | List of test method contexts                      |
-| `customVariables`   | Map    | Custom variables from `templateVariables` config  |
-| `fileHeaderComment` | String | Optional header comment                           |
-| `escapeString`      | Lambda | Helper function for escaping strings in templates |
+| Variable | Type | Description |
+|---|---|---|
+| `className` | String | Sanitized class name (such as `ListUsersTest`). |
+| `operationName`, `escapedOperationName` | String | Raw and string-literal-escaped operation name. |
+| `operationPath` | String | Endpoint path. |
+| `escapedBaseUrl` | String | Escaped `customVariables.baseUrl` (`""` if unset). |
+| `methods` | Array | Method-level contexts for the suite. |
+| `customVariables` | Map | Map from `templateVariables`. |
+| `springBootTest`, `useJackson3` | Boolean | Resolved Spring Boot and Jackson 3 flags. |
+| `fileHeaderComment` | String | Optional header comment. |
+| `escapeString` | Lambda | Escapes text for Java and Kotlin string literals. |
 
-#### Method-level context
+Method-level context (`methods` items):
 
-Each item in `methods` array has:
+| Variable | Type | Description |
+|---|---|---|
+| `methodName` | String | Unique, sanitized Java/Kotlin method name. |
+| `testCaseName`, `escapedTestCaseName` | String | Raw and escaped test case name. |
+| `description` | String | Test case description. |
+| `httpMethod`, `httpMethodUpper`, `escapedHttpMethodUpper` | String | Lowercase, uppercase, and escaped HTTP method. |
+| `useRequestMethod` | Boolean | `true` for methods without a RestAssured shortcut (such as `TRACE`). |
+| `path`, `escapedPath` | String | Raw and escaped request path with placeholders. |
+| `expectedStatusCode` | Integer | Expected HTTP status code. |
+| `headers`, `pathParams`, `queryParams`, `cookies` | Array | Items with `{key, escapedKey, value, escapedValue}`. |
+| `requestBody`, `expectedResponseBody` | Object | Nullable body contexts (fields below). `expectedResponseBody` is set only under `responseAssertion: EXACT`; under `STATUS` the example is a comment in `notes`. |
+| `requestBodyMediaType`, `escapedRequestBodyMediaType` | String | Selected request media type (nullable). |
+| `responseBodyMediaType`, `escapedResponseBodyMediaType` | String | Selected response media type (nullable). |
+| `assertJsonResponseBody` | Boolean | `true` when JSON body comparison should run. |
+| `requestBodyTodoComment`, `responseAssertionTodoComment` | String | Manual-completion comments for unsupported non-JSON payloads. |
+| `notes` | Array | High-level TODO comments emitted by built-in templates. |
+| `needToComplete` | Boolean | `true` on baseline positive cases. |
+| `shouldHaveBody` | Boolean | `true` for `POST`, `PUT`, and `PATCH`. |
+| `disabledReason` | String | Escaped `@Disabled` reason for unsupported structured request bodies (nullable). |
+| `customVariables` | Map | Map from `templateVariables`. |
 
-| Variable               | Type    | Description                                      |
-|------------------------|---------|--------------------------------------------------|
-| `methodName`           | String  | Safe method name for code                        |
-| `testCaseName`         | String  | Human-readable test case name                    |
-| `description`          | String  | Test case description                            |
-| `httpMethod`           | String  | HTTP method (`get`, `post`, `put`, etc.)         |
-| `path`                 | String  | Request path with placeholders replaced          |
-| `expectedStatusCode`   | Integer | Expected HTTP response status                    |
-| `headers`              | Array   | List of `{key, value, escapedValue}` header pairs |
-| `pathParams`           | Array   | List of `{key, value, escapedValue}` path parameter pairs |
-| `queryParams`          | Array   | List of `{key, value, escapedValue}` query parameter pairs |
-| `cookies`              | Array   | List of `{key, value, escapedValue}` cookie pairs |
-| `requestBody`          | Object  | Request body context (nullable)                  |
-| `requestBodyMediaType` | String  | Selected request media type (nullable)           |
-| `expectedResponseBody` | Object  | Expected response body context (nullable)        |
-| `responseBodyMediaType` | String  | Selected response media type (nullable)          |
-| `assertJsonResponseBody` | Boolean | Built-in helper flag for JSON comparison       |
-| `requestBodyTodoComment` | String | Manual-completion note for unsupported request rendering |
-| `responseAssertionTodoComment` | String | Manual-completion note for unsupported response assertions |
-| `notes`                | Array   | High-level TODO comments emitted by built-in templates |
-| `needToComplete`       | Boolean | Whether the test requires manual completion      |
-| `shouldHaveBody`       | Boolean | True for POST, PUT, PATCH methods                |
-| `customVariables`      | Map     | Custom variables from `templateVariables` config |
+Body context (`requestBody` and `expectedResponseBody`):
 
-#### Request/response body context
+| Variable | Type | Description |
+|---|---|---|
+| `rawBody`, `escapedRawBody` | String | Raw and escaped body text. |
+| `isChunked` | Boolean | `true` when `rawBody` exceeds 16,384 UTF-16 code units (for Java `StringBuilder` chunking). |
+| `escapedRawBodyChunks` | Array | Escaped body chunks (at most 16,384 UTF-16 code units before escaping). |
+| `body` | Object | Parsed body object for structured access. |
 
-When `requestBody` or `expectedResponseBody` is present:
+### Example custom method partial
 
-| Variable        | Type   | Description                              |
-|-----------------|--------|------------------------------------------|
-| `rawBody`       | String | Generated body string before template escaping |
-| `escapedRawBody` | String | Body string escaped for embedding in Java/Kotlin string literals |
-| `body`    | Object | Parsed body object for structured access |
-
-### Example templates
-
-#### class.mustache
-
-```mustache
-{{#customVariables.package}}
-package {{customVariables.package}}
-{{/customVariables.package}}
-
-import io.restassured.module.kotlin.extensions.*
-import org.junit.jupiter.api.Test
-{{#customVariables.springBootTest}}
-import org.springframework.boot.test.context.SpringBootTest
-{{/customVariables.springBootTest}}
-
-{{#customVariables.springBootTest}}
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)
-{{/customVariables.springBootTest}}
-class {{className}} {
-
-    companion object {
-        private const val BASE_URL = "{{customVariables.baseUrl}}"
-    }
-
-{{#methods}}
-{{> method}}
-{{/methods}}
-}
-```
-
-#### method.mustache
+Excerpt modeled on `samples/kotlin-spring-rest-assured/templates/method.mustache` (uses `methodName` for valid JVM identifiers, triple braces for pre-escaped strings, and generic `request(...)` so `TRACE` and custom methods compile):
 
 ```mustache
     @Test
-    fun `{{testCaseName}}`() {
-        Given {
-            baseUri(BASE_URL)
+    @DisplayName("{{{escapedTestCaseName}}}")
+    fun {{methodName}}() {
+        val requestSpec = RestAssured.given()
 {{#headers}}
-            header("{{key}}", "{{value}}")
+        requestSpec.header("{{{escapedKey}}}", "{{{escapedValue}}}")
 {{/headers}}
+{{#cookies}}
+        requestSpec.cookie("{{{escapedKey}}}", "{{{escapedValue}}}")
+{{/cookies}}
+{{#pathParams}}
+        requestSpec.pathParam("{{{escapedKey}}}", "{{{escapedValue}}}")
+{{/pathParams}}
 {{#queryParams}}
-            queryParam("{{key}}", "{{value}}")
+        requestSpec.queryParam("{{{escapedKey}}}", "{{{escapedValue}}}")
 {{/queryParams}}
 {{#requestBodyMediaType}}
-            contentType("{{requestBodyMediaType}}")
+        requestSpec.header("Content-Type", "{{{escapedRequestBodyMediaType}}}")
 {{/requestBodyMediaType}}
-{{#responseBodyMediaType}}
-            accept("{{responseBodyMediaType}}")
-{{/responseBodyMediaType}}
 {{#requestBody}}
-            body("""{{requestBody.rawBody}}""")
+        requestSpec.body("{{{requestBody.escapedRawBody}}}")
 {{/requestBody}}
-        } When {
-            {{httpMethod}}("{{path}}")
-        } Then {
-            statusCode({{expectedStatusCode}})
-        }
+
+        val response = requestSpec.request("{{{escapedHttpMethodUpper}}}", "{{{escapedPath}}}")
+        response.then().statusCode({{expectedStatusCode}})
     }
-
 ```
 
-### Mustache syntax reference
-
-| Syntax                            | Description                      |
-|-----------------------------------|----------------------------------|
-| `{{variable}}`                    | Output escaped variable          |
-| `{{{variable}}}`                  | Output unescaped variable        |
-| `{{#condition}}...{{/condition}}` | Conditional block (truthy check) |
-| `{{^condition}}...{{/condition}}` | Inverted block (falsy check)     |
-| `{{#list}}...{{/list}}`           | Iterate over array               |
-| `{{> partial}}`                   | Include partial template         |
-| `{{! comment }}`                  | Comment (not rendered)           |
-
-### Escaping strings
-
-Use the `escapeString` lambda to safely escape strings in generated code:
-
-```mustache
-{{#escapeString}}{{value}}{{/escapeString}}
-```
-
-### Tips and best practices
-
-1. **Start from built-in templates**: Copy a built-in template set as a starting point
-2. **Use partials for reuse**: Split common patterns into separate partial files
-3. **Test incrementally**: Generate a few test files and verify output before scaling up
-4. **Keep templates deterministic**: Avoid logic that produces inconsistent output
-5. **Handle nullable fields**: Use conditional blocks for optional data (`requestBody`, `cookies`, etc.)
-
----
+Always use triple braces (`{{{...}}}`) for every `escaped*` field so Mustache does not HTML-escape quotes or operators. Start from a built-in template under `generator-template/src/main/resources/templates/` for full JSON assertion and `@Disabled` support.
 
 ## Test-suite-writer generator
 
-`TestSuiteWriter` writes test suites as JSON or YAML. It is **stateful** and **not thread-safe**. Create a new instance per generation run.
+Set `generator` to `test-suite-writer` to write JSON or YAML test suites. `TestSuiteWriter` is stateful and not thread-safe; create a fresh instance per run when embedding.
 
-For core entry points and extension context, see the [core module](../modules/core.md).
-For distribution defaults and wiring, see [distribution settings](../reference/distribution-settings.md).
-For configuration via YAML, see [YAML config](configuration.md#yaml-configuration).
-
-### Output modes
-
-- `SINGLE_FILE`: aggregate all suites into a single file keyed by operation name.
-- `MULTIPLE_FILES`: write one file per suite (prefix + operation name + extension).
-
-### Write modes
-
-- `writeMode = OVERWRITE`: overwrite output for suites generated in the current run.
-- `writeMode = MERGE` (default): load existing output and merge by suite `operationName` and test case `name`.
+`SINGLE_FILE` output is a map of operation names to `TestSuite` objects; every `MULTIPLE_FILES` file holds one `TestSuite`. See [Test suite files](../reference/model.md#test-suite-files) for the schema and its compatibility rules.
 
 ### Options
 
+Unknown keys, invalid enum values (`outputMode`, `format`, `writeMode`), and values other than `true` and `false` for the Boolean options fail generation. In a YAML config, unquoted `yes`, `no`, `on`, and `off` are Booleans too, and an empty value selects the default.
+
 | Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `outputMode` | String | `SINGLE_FILE` | `SINGLE_FILE` aggregates all suites into one file; `MULTIPLE_FILES` writes one file per suite. |
-| `outputFileName` | String | required for `SINGLE_FILE` | Output file name used in `SINGLE_FILE` mode. |
-| `format` | String | `JSON` | Output format: `JSON` or `YAML`. |
-| `indent` | String | `4 spaces` | Indentation string for JSON output. |
-| `writeMode` | String | `MERGE` | `MERGE` loads existing suites and merges by test case name; `OVERWRITE` starts fresh. |
-| `preventOverwriteSuites` | Boolean | `false` | In merge mode, keep existing suites unchanged. |
-| `preventOverwriteCases` | Boolean | `true` | In merge mode, keep existing test cases unchanged and append only new ones. |
-| `protectedTestCaseFields` | List / String | `[]` | Fields to preserve when overwriting cases. Accepts a list or comma-separated string. |
-| `fileNamePrefix` | String | `""` | Prefix used in `MULTIPLE_FILES` mode. |
+|---|---|---|---|
+| `outputMode` | String | `SINGLE_FILE` | `SINGLE_FILE` writes one file; `MULTIPLE_FILES` writes one per suite. |
+| `outputFileName` | String | required in `SINGLE_FILE` | File name written under `outputDir`. |
+| `format` | String | `JSON` | `JSON` or `YAML`. |
+| `indent` | String | 4 spaces | Indentation of JSON output; spaces and tabs only. |
+| `writeMode` | String | `MERGE` | `MERGE` updates existing suites; `OVERWRITE` starts fresh. |
+| `preventOverwriteSuites` | Boolean | `false` | In `MERGE` mode, keeps existing suites unchanged. |
+| `preventOverwriteCases` | Boolean | `true` | In `MERGE` mode, keeps existing cases and appends new ones. |
+| `protectedTestCaseFields` | List / String | `[]` | Fields kept when `preventOverwriteCases=false`. Use list syntax on CLI (`--generator-option 'protectedTestCaseFields[]=expectedBody'`). |
+| `fileNamePrefix` | String | `""` | Prefix for filenames in `MULTIPLE_FILES` mode; may contain folders (`suites/v1-`). |
+
+Output locations:
+
+- `SINGLE_FILE`: `{outputDir}/{outputFileName}` (written once at batch end).
+- `MULTIPLE_FILES`: `{outputDir}/{fileNamePrefix}{operationName}.{json|yaml}` (written in parallel).
 
 ### Merge semantics
 
-- `OVERWRITE` does not load existing output.
-- `MERGE` loads existing output first and merges incoming suites by `operationName` and test cases by `name`.
-- `preventOverwriteSuites=true` keeps existing suites as-is.
-- `preventOverwriteSuites=false` updates suite metadata and then merges cases.
-- `preventOverwriteCases=true` preserves existing test cases and appends only missing ones.
-- `preventOverwriteCases=false` overwrites matching test cases by `name`.
-- `protectedTestCaseFields` applies only when `preventOverwriteCases=false`.
-- Writes are atomic: output is written to a temporary file and then atomically replaced.
+- `OVERWRITE` ignores existing files and writes fresh ones. In `MULTIPLE_FILES` mode, `OVERWRITE` does not delete stale files from removed operations; write to a fresh directory when pruning old suites.
+- `MERGE` loads existing files, including files written by earlier releases and YAML files larger than 3 MiB, and merges suites by `operationName` and cases by `name`. In `MULTIPLE_FILES` mode a suite stays in the file that already holds it, even if you renamed that file.
+- An operation that gets another path or method under the same name, or a new operation that takes over a name, meets the suite of the former operation. Its kept cases still call the former path, and a warning names the suite. Delete that suite before regenerating to get only cases for the current operation.
+- `preventOverwriteSuites=true` leaves existing suites untouched. Otherwise suite metadata updates and cases merge.
+- `preventOverwriteCases=true` (default) keeps existing cases and their `expectedBodyKind` unchanged, appending only new case names. When upgrading to 0.13.0 or toggling `responseAssertion`, run against a fresh output directory (or back up and reconcile manual edits) so obsolete cases and stale `expectedBodyKind` flags do not persist. Set `preventOverwriteCases=false` to overwrite matching cases while keeping fields listed in `protectedTestCaseFields`.
+- On the CLI, `--generator-option` splits on commas, so pass repeatable `[]` flags (`--generator-option 'protectedTestCaseFields[]=expectedStatusCode' --generator-option 'protectedTestCaseFields[]=expectedBody'`) instead of a comma-separated string.
+- `MERGE` aborts without modifying existing files when it cannot keep everything it read:
+    - A file is corrupt or unreadable, repeats a key, has a quoted or fractional status code, or contains a field or an enum value that this release does not know, because rewriting the file would change or drop it. Correct the value, or run the release that added the field.
+    - A YAML file uses aliases (`*name`). Replace them with the values they refer to.
+    - A file matching the configured extension and `fileNamePrefix` in `MULTIPLE_FILES` mode is not a single test suite, for example a `SINGLE_FILE` map left after a mode switch. Use a dedicated `outputDir` or a non-empty `fileNamePrefix` if other JSON or YAML files live in the directory.
+    - Two files hold the same `operationName`, or the file name of a new suite is taken by a file that holds another suite.
+- All file writes use temp files with atomic replacement.
 
-Valid values for `protectedTestCaseFields`:
+Valid `protectedTestCaseFields` names: `name`, `method`, `path`, `queryParams`, `pathParams`, `headers`, `cookie`, `securityValues`, `body`, `requestBodyMediaType`, `expectedBody`, `responseBodyMediaType`, `needToComplete`, `expectedStatusCode`, `rule`, `expectedBodyKind`.
 
-- `name`
-- `method`
-- `path`
-- `queryParams`
-- `pathParams`
-- `headers`
-- `cookie`
-- `securityValues`
-- `body`
-- `requestBodyMediaType`
-- `expectedBody`
-- `responseBodyMediaType`
-- `needToComplete`
-- `expectedStatusCode`
-- `rule`
-
-#### Batch write optimization
-
-In `SINGLE_FILE` mode, the generator writes the aggregated file **once** after processing all suites in memory. In `MULTIPLE_FILES` mode, suite files are written in parallel for faster I/O. Both optimizations apply automatically in CLI and Gradle plugin (no configuration needed).
-
-### Example output
-
-```json
-{
-  "getUser": {
-    "path": "/users/{userId}",
-    "method": "GET",
-    "operationName": "getUser",
-    "testCases": [
-      {
-        "name": "Invalid Path userId parameter: Invalid Pattern",
-        "method": "GET",
-        "path": "/users/{userId}",
-        "pathParams": { "userId": "AE." },
-        "headers": [{ "key": "X-API-Key", "value": "test-api-key-123" }],
-        "expectedStatusCode": 400,
-        "rule": "...InvalidPatternSchemaValidationRule"
-      }
-    ]
-  }
-}
-```
-
-!!! note "Query parameter encoding"
-    The `queryParams` field uses structured values. Your test runner should serialize objects
-    according to the parameter's `style` and `explode` settings from the OpenAPI spec.
-
-For detailed field definitions, types, and complete examples, see:
-
-- [Model reference](../reference/model.md) - TestSuite, TestCase fields including `securityValues`, `body`, `requestBodyMediaType`, `expectedBody`, `responseBodyMediaType`, and OAuth2 scope metadata
-
-### Output location
-
-- `SINGLE_FILE` mode: `{outputDir}/{outputFileName}` (e.g., `./build/generated/test-suites.json`)
-- `MULTIPLE_FILES` mode: `{outputDir}/{fileNamePrefix}{operationName}.{format}` per operation
-
----
-
-## Extending generators
-
-To add a custom generator (new generator id), see [Custom generators](extending.md#custom-generators) and [Custom modules](extending.md#custom-modules).
+Your runner must serialize structured `queryParams` values according to each OpenAPI parameter's `style` and `explode` settings, and compare `expectedBody` only when `expectedBodyKind == ASSERTION`.
 
 ## Related docs
 
-- Modules: [module catalog](../modules/index.md#generator-template)
-- [Include operations](configuration.md#include-operations) - Target specific operations
-- [Kotlin Spring RestAssured sample](../samples/kotlin-spring-rest-assured.md)
-- [Java Spring RestAssured sample](../samples/java-spring-rest-assured.md)
+- [Extending the generator](extending.md#custom-generators)
+- [Model reference](../reference/model.md)
+- [Java Spring file writer sample](../samples/java-spring-file-writer.md)

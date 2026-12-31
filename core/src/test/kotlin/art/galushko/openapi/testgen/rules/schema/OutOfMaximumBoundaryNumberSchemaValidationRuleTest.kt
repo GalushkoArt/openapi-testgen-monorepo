@@ -23,6 +23,7 @@ import java.util.stream.Stream
 class OutOfMaximumBoundaryNumberSchemaValidationRuleTest : ValidationRuleTest() {
     private val rule = OutOfMaximumBoundaryNumberSchemaValidationRule()
 
+    @Suppress("LongMethod")
     fun schemaProvider(): Stream<Arguments> = Stream.of(
         Arguments.of(
             "Integer schema with maximum",
@@ -67,6 +68,41 @@ class OutOfMaximumBoundaryNumberSchemaValidationRuleTest : ValidationRuleTest() 
                 .exclusiveMaximum(true)
                 .multipleOf(BigDecimal.valueOf(10)),
             sequenceOf(BigDecimal.valueOf(100))
+        ),
+        Arguments.of(
+            "Integer schema with a fractional exclusiveMaximum",
+            IntegerSchema().exclusiveMaximumValue(BigDecimal("9.6")),
+            sequenceOf(BigDecimal("10"))
+        ),
+        Arguments.of(
+            "Integer schema with a fractional exclusiveMaximum and multipleOf",
+            IntegerSchema().exclusiveMaximumValue(BigDecimal("9.6")).multipleOf(BigDecimal("3")),
+            sequenceOf(BigDecimal("12"))
+        ),
+        Arguments.of(
+            "Integer schema whose maximum is no multiple of multipleOf",
+            IntegerSchema().maximum(BigDecimal("7")).multipleOf(BigDecimal("3")),
+            sequenceOf(BigDecimal("9"))
+        ),
+        Arguments.of(
+            "Integer schema with maximum stricter than exclusiveMaximum",
+            IntegerSchema().maximum(BigDecimal("5")).exclusiveMaximumValue(BigDecimal("8")),
+            sequenceOf(BigDecimal("6"))
+        ),
+        Arguments.of(
+            "Number schema with a numeric (3.1) exclusiveMaximum",
+            NumberSchema().exclusiveMaximumValue(BigDecimal("0.5")),
+            sequenceOf(BigDecimal("0.5"))
+        ),
+        Arguments.of(
+            "Integer schema with a numeric (3.1) exclusiveMaximum and multipleOf",
+            IntegerSchema().exclusiveMaximumValue(BigDecimal.TEN).multipleOf(BigDecimal(5)),
+            sequenceOf(BigDecimal.TEN)
+        ),
+        Arguments.of(
+            "Integer schema with maximum next to a numeric (3.1) exclusiveMaximum",
+            IntegerSchema().maximum(BigDecimal("20")).exclusiveMaximumValue(BigDecimal.TEN),
+            sequenceOf(BigDecimal.TEN)
         ),
         Arguments.of("Integer schema without maximum", IntegerSchema(), emptySequence<Any>()),
         Arguments.of("String schema with maximum", StringSchema().maximum(BigDecimal.valueOf(10)), emptySequence<Any>())

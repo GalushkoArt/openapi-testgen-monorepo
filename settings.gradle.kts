@@ -17,4 +17,6 @@ include(
     "samples:java-spring-rest-assured",
     "samples:java-spring-file-writer",
     "samples:kotlin-spring-rest-assured",
+    "samples:java-spring-boot-4-rest-assured",
+    "samples:kotlin-spring-boot-4-rest-assured",
 )

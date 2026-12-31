@@ -1,34 +1,50 @@
     @Test
-    @DisplayName("{{testCaseName}}")
+{{#disabledReason}}
+    @Disabled("{{{.}}}")
+{{/disabledReason}}
+    @DisplayName("{{{escapedTestCaseName}}}")
     public void {{methodName}}() {
         RequestSpecification requestSpec = RestAssured.given();
 {{#notes}}
         // {{{.}}}
 {{/notes}}
 {{#headers}}
-        requestSpec.header("{{key}}", "{{{escapedValue}}}");
+        requestSpec.header("{{{escapedKey}}}", {{#isChunked}}new StringBuilder(){{#escapedValueChunks}}.append("{{{.}}}"){{/escapedValueChunks}}.toString(){{/isChunked}}{{^isChunked}}"{{{escapedValue}}}"{{/isChunked}});
 {{/headers}}
 {{#requestBodyMediaType}}
-        requestSpec.header("Content-Type", "{{.}}");
+        requestSpec.header("Content-Type", "{{{escapedRequestBodyMediaType}}}");
 {{/requestBodyMediaType}}
 {{#responseBodyMediaType}}
-        requestSpec.header("Accept", "{{.}}");
+        requestSpec.header("Accept", "{{{escapedResponseBodyMediaType}}}");
 {{/responseBodyMediaType}}
 {{#requestBody}}
 {{#requestBodyTodoComment}}
         // {{{.}}}
 {{/requestBodyTodoComment}}
+{{#requestBody.isChunked}}
+        String requestBody = new StringBuilder(){{#requestBody.escapedRawBodyChunks}}.append("{{{.}}}"){{/requestBody.escapedRawBodyChunks}}.toString();
+{{/requestBody.isChunked}}
+{{^requestBody.isChunked}}
         String requestBody = "{{{requestBody.escapedRawBody}}}";
+{{/requestBody.isChunked}}
         requestSpec.body(requestBody);
 {{/requestBody}}
 {{#pathParams}}
-        requestSpec.pathParam("{{key}}", "{{{escapedValue}}}");
+        requestSpec.pathParam("{{{escapedKey}}}", {{#isChunked}}new StringBuilder(){{#escapedValueChunks}}.append("{{{.}}}"){{/escapedValueChunks}}.toString(){{/isChunked}}{{^isChunked}}"{{{escapedValue}}}"{{/isChunked}});
 {{/pathParams}}
 {{#queryParams}}
-        requestSpec.queryParam("{{key}}", "{{{escapedValue}}}");
+        requestSpec.queryParam("{{{escapedKey}}}", {{#isChunked}}new StringBuilder(){{#escapedValueChunks}}.append("{{{.}}}"){{/escapedValueChunks}}.toString(){{/isChunked}}{{^isChunked}}"{{{escapedValue}}}"{{/isChunked}});
 {{/queryParams}}
+{{#cookies}}
+        requestSpec.cookie("{{{escapedKey}}}", {{#isChunked}}new StringBuilder(){{#escapedValueChunks}}.append("{{{.}}}"){{/escapedValueChunks}}.toString(){{/isChunked}}{{^isChunked}}"{{{escapedValue}}}"{{/isChunked}});
+{{/cookies}}
 
-        Response response = requestSpec.{{httpMethod}}("{{path}}");
+{{#useRequestMethod}}
+        Response response = requestSpec.request("{{{escapedHttpMethodUpper}}}", "{{{escapedPath}}}");
+{{/useRequestMethod}}
+{{^useRequestMethod}}
+        Response response = requestSpec.{{httpMethod}}("{{{escapedPath}}}");
+{{/useRequestMethod}}
         response.then().statusCode({{expectedStatusCode}});
 {{#expectedResponseBody}}
 
@@ -37,7 +53,12 @@
         // {{{.}}}
 {{/responseAssertionTodoComment}}
 {{#assertJsonResponseBody}}
+{{#expectedResponseBody.isChunked}}
+        String expectedBodyJson = new StringBuilder(){{#expectedResponseBody.escapedRawBodyChunks}}.append("{{{.}}}"){{/expectedResponseBody.escapedRawBodyChunks}}.toString();
+{{/expectedResponseBody.isChunked}}
+{{^expectedResponseBody.isChunked}}
         String expectedBodyJson = "{{{expectedResponseBody.escapedRawBody}}}";
+{{/expectedResponseBody.isChunked}}
         assertExpectedJsonBody(expectedBodyJson, responseBody);
 {{/assertJsonResponseBody}}
 {{/expectedResponseBody}}

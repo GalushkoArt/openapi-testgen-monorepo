@@ -14,6 +14,7 @@ import art.galushko.openapi.testgen.rules.auth.fixtures.openApiWithGlobalSecurit
 import art.galushko.openapi.testgen.rules.auth.fixtures.openApiWithSchemes
 import art.galushko.openapi.testgen.rules.auth.fixtures.openIdScheme
 import art.galushko.openapi.testgen.rules.auth.fixtures.securityRequirementOf
+import art.galushko.openapi.testgen.testdata.SecurityValueProvider
 import io.qameta.allure.Description
 import io.qameta.allure.Epic
 import io.qameta.allure.Feature
@@ -35,29 +36,29 @@ import java.util.stream.Stream
 class IncorrectScopesAuthValidationRuleTest {
     private val rule = IncorrectScopesAuthValidationRule()
 
+    private val invalidScopeFixtures = SecurityValueProvider(
+        mapOf(
+            "oauth[some_invalid_scope]" to "Bearer wrong-scope-token",
+            "openid[some_invalid_scope]" to "Bearer wrong-openid-token",
+        )
+    )
+
     fun decideProvider(): Stream<Arguments> = Stream.of(
         Arguments.of(
-            "Operation with OAuth2 scopes",
-            Operation().security(listOf(securityRequirementOf("oauth" to listOf("write")))),
-            openApiWithSchemes(mapOf("oauth" to oauthSchemeWithScopes("write"))),
+            "Operation with scoped OAuth2 requirement",
+            Operation().security(listOf(securityRequirementOf("oauth" to listOf("read")))),
+            openApiWithSchemes(mapOf("oauth" to oauthSchemeWithScopes("read"))),
             true,
         ),
         Arguments.of(
-            "Global security with scopes and operation without",
-            Operation(),
-            openApiWithSchemes(mapOf("oauth" to oauthSchemeWithScopes("read")))
-                .security(listOf(securityRequirementOf("oauth" to listOf("read")))),
-            true,
-        ),
-        Arguments.of(
-            "Operation with OAuth2 scheme but no scopes",
+            "Operation with OAuth2 requirement without scopes",
             Operation().security(listOf(securityRequirementOf("oauth" to emptyList()))),
             openApiWithSchemes(mapOf("oauth" to oauthScheme())),
             false,
         ),
         Arguments.of(
-            "Operation with API key only",
-            Operation().security(listOf(SecurityRequirement().addList("api_key"))),
+            "Operation with API key requirement only",
+            Operation().security(listOf(securityRequirementOf("api_key" to emptyList()))),
             openApiWithSchemes(mapOf("api_key" to apiKeyScheme(SecurityScheme.In.HEADER))),
             false,
         ),
@@ -67,12 +68,17 @@ class IncorrectScopesAuthValidationRuleTest {
             openApiWithGlobalSecurity("oauth", oauthSchemeWithScopes("read")),
             false,
         ),
+        Arguments.of(
+            "Operation allowing anonymous access next to a scoped requirement",
+            Operation().security(listOf(securityRequirementOf("oauth" to listOf("read")), SecurityRequirement())),
+            openApiWithSchemes(mapOf("oauth" to oauthSchemeWithScopes("read"))),
+            false,
+        ),
     )
 
     @ParameterizedTest(name = "{index}: {0}")
     @MethodSource("decideProvider")
-    @DisplayName("decide should return true only when scoped schemes exist")
-    @Description("Validates rule activation is driven by scoped authentication requirements")
+    @DisplayName("decide should return true only when scoped schemes exist and security is enforced")
     fun decideShouldMatchScopedSecurity(
         scenario: String,
         operation: Operation,
@@ -84,198 +90,155 @@ class IncorrectScopesAuthValidationRuleTest {
     }
 
     @Test
-    @DisplayName("apply should inject invalid scope per scoped scheme")
-    @Description("Ensures one negative case per scoped scheme with invalid scope while preserving other security values")
-    fun applyShouldInjectInvalidScopesPerScheme() {
-        val oauth = oauthSchemeWithScopes("read", "write")
-        val openApi = openApiWithSchemes(mapOf("oauth" to oauth))
-
+    @DisplayName("apply should inject the invalid-scope token for a scoped scheme")
+    @Description("Ensures one 403 case for the scoped scheme whose Authorization header carries the configured invalid-scope token")
+    fun applyShouldInjectInvalidScopeToken() {
+        val openApi = openApiWithSchemes(mapOf("oauth" to oauthSchemeWithScopes("read", "write")))
         val operation = Operation().security(listOf(securityRequirementOf("oauth" to listOf("read", "write"))))
-
-        val validAuthorization = "<oauth:[read,write]>"
         val validCase = createBasicTestCase(
-            headers = listOf(AUTHORIZATION_HEADER with validAuthorization),
-            securityValues = SecurityValues(headers = listOf(AUTHORIZATION_HEADER with validAuthorization)),
+            headers = listOf(AUTHORIZATION_HEADER with "Bearer full-token"),
+            securityValues = SecurityValues(headers = listOf(AUTHORIZATION_HEADER with "Bearer full-token")),
         )
 
-        val testCases = step("Call apply") { rule.apply(createTestContext(validCase, operation, openApi)).toList() }
+        val testCases = step("Call apply") {
+            rule.apply(createTestContext(validCase, operation, openApi, securityValueProvider = invalidScopeFixtures)).toList()
+        }
 
-        val expectedAuthorization = AUTHORIZATION_HEADER with "<oauth:[some_invalid_scope]>"
-        val expectedAuthorizationScopes = listOf(
-            mapOf("name" to "oauth", "type" to "oauth2", "scopes" to listOf("some_invalid_scope"))
-        )
-        assertThat(testCases).hasSize(1).first()
-            .isEqualTo(
-                validCase.copy(
-                    expectedStatusCode = 403,
-                    rule = IncorrectScopesAuthValidationRule::class.java.name,
-                    name = "oauth security scheme has invalid scope",
-                    securityValues = SecurityValues(
-                        headers = listOf(expectedAuthorization),
-                        other = mapOf("authorizationScopes" to expectedAuthorizationScopes),
-                    ),
+        val expectedAuthorization = AUTHORIZATION_HEADER with "Bearer wrong-scope-token"
+        assertThat(testCases).containsExactly(
+            createBasicTestCase(
+                name = "oauth security scheme has invalid scope",
+                expectedStatusCode = 403,
+                rule = IncorrectScopesAuthValidationRule::class.java.name,
+                headers = listOf(expectedAuthorization),
+                securityValues = SecurityValues(
                     headers = listOf(expectedAuthorization),
-                )
+                    other = mapOf(
+                        "authorizationScopes" to listOf(mapOf("name" to "oauth", "type" to "oauth2", "scopes" to listOf("some_invalid_scope")))
+                    ),
+                ),
             )
+        )
     }
 
     @Test
-    @DisplayName("apply should keep API key values while mutating authorization scope")
-    @Description("Verifies API key placements remain unchanged when invalid scope is applied to another scheme")
-    fun applyShouldPreserveApiKeyValues() {
-        val apiKey = apiKeyScheme(SecurityScheme.In.QUERY)
-        val oauth = oauthSchemeWithScopes("email")
+    @DisplayName("apply should return empty when no invalid-scope token is configured")
+    fun applyShouldReturnEmptyWithoutFixture() {
+        val openApi = openApiWithSchemes(mapOf("oauth" to oauthSchemeWithScopes("read")))
+        val operation = Operation().security(listOf(securityRequirementOf("oauth" to listOf("read"))))
 
-        val openAPI = openApiWithSchemes(mapOf("api_key" to apiKey, "oauth" to oauth))
+        val testCases = step("Call apply") { rule.apply(createTestContext(createBasicTestCase(), operation, openApi)).toList() }
+
+        assertThat(testCases).isEmpty()
+    }
+
+    @Test
+    @DisplayName("apply should rebuild the requirement: API key of the same requirement stays valid, other credentials are dropped")
+    fun applyShouldRebuildRequirement() {
+        val openAPI = openApiWithSchemes(
+            mapOf("api_key" to apiKeyScheme(SecurityScheme.In.QUERY), "oauth" to oauthSchemeWithScopes("email"))
+        )
         val operation = Operation().security(listOf(securityRequirementOf("api_key" to emptyList(), "oauth" to listOf("email"))))
-
-        val validAuthorization = "<oauth:[some_invalid_scope]>"
-        val validApiKeyValue = "<valid_api_key_api_key_placeholder>"
-        val apiKeyEntry = API_KEY_HEADER_NAME to validApiKeyValue
-        val authorizationPair = AUTHORIZATION_HEADER with validAuthorization
+        val fixtures = SecurityValueProvider(mapOf("api_key" to "configured-key", "oauth[some_invalid_scope]" to "Bearer wrong-scope-token"))
         val validCase = createBasicTestCase(
-            headers = listOf(authorizationPair),
-            queryParams = mapOf(apiKeyEntry),
-            securityValues = SecurityValues(
-                headers = listOf(authorizationPair),
-                queryParams = mapOf(apiKeyEntry),
-            ),
+            headers = listOf("X-Other" with "leaked"),
+            queryParams = mapOf(API_KEY_HEADER_NAME to "old-key"),
+            securityValues = SecurityValues(headers = listOf("X-Other" with "leaked"), queryParams = mapOf(API_KEY_HEADER_NAME to "old-key")),
         )
 
-        val testCases = step("Call apply for multi-scheme requirement") {
-            rule.apply(createTestContext(validCase, operation, openAPI)).toList()
+        val testCases = step("Call apply") {
+            rule.apply(createTestContext(validCase, operation, openAPI, securityValueProvider = fixtures)).toList()
         }
 
-        val expectedAuthorization = AUTHORIZATION_HEADER with "<oauth:[some_invalid_scope]>"
-        val expectedAuthorizationScopes = listOf(
-            mapOf("name" to "oauth", "type" to "oauth2", "scopes" to listOf("some_invalid_scope"))
-        )
-        assertThat(testCases).hasSize(1).first()
-            .isEqualTo(
-                validCase.copy(
-                    expectedStatusCode = 403,
-                    rule = IncorrectScopesAuthValidationRule::class.java.name,
-                    name = "oauth security scheme has invalid scope",
-                    queryParams = mapOf(apiKeyEntry),
-                    securityValues = SecurityValues(
-                        headers = listOf(expectedAuthorization),
-                        queryParams = mapOf(apiKeyEntry),
-                        other = mapOf("authorizationScopes" to expectedAuthorizationScopes),
-                    ),
+        val expectedAuthorization = AUTHORIZATION_HEADER with "Bearer wrong-scope-token"
+        assertThat(testCases).containsExactly(
+            createBasicTestCase(
+                name = "oauth security scheme has invalid scope",
+                expectedStatusCode = 403,
+                rule = IncorrectScopesAuthValidationRule::class.java.name,
+                headers = listOf(expectedAuthorization),
+                queryParams = mapOf(API_KEY_HEADER_NAME to "configured-key"),
+                securityValues = SecurityValues(
                     headers = listOf(expectedAuthorization),
-                )
+                    queryParams = mapOf(API_KEY_HEADER_NAME to "configured-key"),
+                    other = mapOf(
+                        "authorizationScopes" to listOf(mapOf("name" to "oauth", "type" to "oauth2", "scopes" to listOf("some_invalid_scope")))
+                    ),
+                ),
             )
+        )
     }
 
     @Test
     @DisplayName("apply should return empty when no scoped requirement exists")
-    @Description("Ensures rule does not generate cases for operations without scoped schemes")
     fun applyShouldReturnEmptyWithoutScopes() {
-        val apiKey = apiKeyScheme(SecurityScheme.In.HEADER)
-        val openAPI = openApiWithSchemes(mapOf("api_key" to apiKey))
+        val openAPI = openApiWithSchemes(mapOf("api_key" to apiKeyScheme(SecurityScheme.In.HEADER)))
         val operation = Operation().security(listOf(securityRequirementOf("api_key" to emptyList())))
 
         val result = step("Call apply without scoped requirements") {
-            rule.apply(createTestContext(createBasicTestCase(), operation, openAPI)).toList()
+            rule.apply(createTestContext(createBasicTestCase(), operation, openAPI, securityValueProvider = invalidScopeFixtures)).toList()
         }
 
         assertThat(result).isEmpty()
     }
 
     @Test
-    @DisplayName("apply should generate test case per scoped scheme in multi-scheme requirement")
-    @Description("Verifies one invalid scope test is generated for each scoped scheme when multiple schemes exist in one requirement")
-    fun applyShouldGenerateTestPerScopedSchemeInMultiScheme() {
-        val oauth = oauthSchemeWithScopes("read", "write")
-        val openid = openIdScheme()
-        val openAPI = openApiWithSchemes(mapOf("oauth" to oauth, "openid" to openid))
-
+    @DisplayName("apply should skip requirements with several Authorization-header schemes")
+    fun applyShouldSkipMultipleAuthorizationSchemes() {
+        val openAPI = openApiWithSchemes(mapOf("oauth" to oauthSchemeWithScopes("read", "write"), "openid" to openIdScheme()))
         val operation = Operation().security(
             listOf(securityRequirementOf("oauth" to listOf("read", "write"), "openid" to listOf("profile")))
         )
 
-        val validAuthorization = "<oauth:[read,write]&openid:[profile]>"
-        val validCase = createBasicTestCase(
-            headers = listOf(AUTHORIZATION_HEADER with validAuthorization),
-            securityValues = SecurityValues(headers = listOf(AUTHORIZATION_HEADER with validAuthorization)),
-        )
-
         val testCases = step("Call apply for multi-scoped-scheme requirement") {
-            rule.apply(createTestContext(validCase, operation, openAPI)).toList()
+            rule.apply(createTestContext(createBasicTestCase(), operation, openAPI, securityValueProvider = invalidScopeFixtures)).toList()
         }
 
-        // Should generate 2 test cases: one for oauth with invalid scope, one for openid with invalid scope
-        assertThat(testCases).hasSize(2).containsExactlyInAnyOrder(
-            validCase.copy(
-                expectedStatusCode = 403,
-                rule = IncorrectScopesAuthValidationRule::class.java.name,
-                name = "oauth security scheme has invalid scope",
-                securityValues = SecurityValues(
-                    headers = listOf(AUTHORIZATION_HEADER with "<oauth:[some_invalid_scope]&openid:[profile]>"),
-                    other = mapOf(
-                        "authorizationScopes" to listOf(
-                            mapOf("name" to "oauth", "type" to "oauth2", "scopes" to listOf("some_invalid_scope")),
-                            mapOf("name" to "openid", "type" to "openidconnect", "scopes" to listOf("profile")),
-                        )
-                    ),
-                ),
-                headers = listOf(AUTHORIZATION_HEADER with "<oauth:[some_invalid_scope]&openid:[profile]>"),
-            ),
-            validCase.copy(
-                expectedStatusCode = 403,
-                rule = IncorrectScopesAuthValidationRule::class.java.name,
-                name = "openid security scheme has invalid scope",
-                securityValues = SecurityValues(
-                    headers = listOf(AUTHORIZATION_HEADER with "<oauth:[read,write]&openid:[some_invalid_scope]>"),
-                    other = mapOf(
-                        "authorizationScopes" to listOf(
-                            mapOf("name" to "oauth", "type" to "oauth2", "scopes" to listOf("read", "write")),
-                            mapOf("name" to "openid", "type" to "openidconnect", "scopes" to listOf("some_invalid_scope")),
-                        )
-                    ),
-                ),
-                headers = listOf(AUTHORIZATION_HEADER with "<oauth:[read,write]&openid:[some_invalid_scope]>"),
-            ),
-        )
+        assertThat(testCases).isEmpty()
     }
 
     @Test
     @DisplayName("apply should handle OpenID Connect with invalid scope")
-    @Description("Verifies test generation for OpenID Connect scheme independent of OAuth2")
     fun applyShouldHandleOpenIDConnectWithInvalidScope() {
-        val openid = openIdScheme()
-        val openAPI = openApiWithSchemes(mapOf("openid" to openid))
-
+        val openAPI = openApiWithSchemes(mapOf("openid" to openIdScheme()))
         val operation = Operation().security(listOf(securityRequirementOf("openid" to listOf("email", "profile"))))
 
-        val validAuthorization = "<openid:[email,profile]>"
-        val validCase = createBasicTestCase(
-            headers = listOf(AUTHORIZATION_HEADER with validAuthorization),
-            securityValues = SecurityValues(headers = listOf(AUTHORIZATION_HEADER with validAuthorization)),
-        )
-
         val testCases = step("Call apply for OpenID Connect") {
-            rule.apply(createTestContext(validCase, operation, openAPI)).toList()
+            rule.apply(createTestContext(createBasicTestCase(), operation, openAPI, securityValueProvider = invalidScopeFixtures)).toList()
         }
 
-        val expectedAuthorization = AUTHORIZATION_HEADER with "<openid:[some_invalid_scope]>"
-        val expectedAuthorizationScopes = listOf(
-            mapOf("name" to "openid", "type" to "openidconnect", "scopes" to listOf("some_invalid_scope"))
-        )
-        assertThat(testCases).hasSize(1).first()
-            .isEqualTo(
-                validCase.copy(
-                    expectedStatusCode = 403,
-                    rule = IncorrectScopesAuthValidationRule::class.java.name,
-                    name = "openid security scheme has invalid scope",
-                    securityValues = SecurityValues(
-                        headers = listOf(expectedAuthorization),
-                        other = mapOf("authorizationScopes" to expectedAuthorizationScopes),
-                    ),
+        val expectedAuthorization = AUTHORIZATION_HEADER with "Bearer wrong-openid-token"
+        assertThat(testCases).containsExactly(
+            createBasicTestCase(
+                name = "openid security scheme has invalid scope",
+                expectedStatusCode = 403,
+                rule = IncorrectScopesAuthValidationRule::class.java.name,
+                headers = listOf(expectedAuthorization),
+                securityValues = SecurityValues(
                     headers = listOf(expectedAuthorization),
-                )
+                    other = mapOf(
+                        "authorizationScopes" to listOf(mapOf("name" to "openid", "type" to "openidconnect", "scopes" to listOf("some_invalid_scope")))
+                    ),
+                ),
             )
+        )
+    }
+
+    @Test
+    @DisplayName("apply should skip invalid-scope case when another OR alternative accepts the token without scopes")
+    fun applyShouldSkipWhenSatisfiedByUnscopedAlternative() {
+        val openAPI = openApiWithSchemes(mapOf("oauth" to oauthSchemeWithScopes("read")))
+        val operation = Operation().security(
+            listOf(
+                securityRequirementOf("oauth" to listOf("read")),
+                securityRequirementOf("oauth" to emptyList()),
+            )
+        )
+
+        val testCases = rule.apply(
+            createTestContext(createBasicTestCase(), operation, openAPI, securityValueProvider = invalidScopeFixtures)
+        ).toList()
+
+        assertThat(testCases).isEmpty()
     }
 }
-
-

@@ -1,138 +1,60 @@
 ---
-description: Setup guide for contributors including project structure, convention plugins, build commands, code style, testing conventions, and native image considerations.
+description: Contributor setup guide covering convention plugins, build and test commands, native image metadata regeneration, code style, and testing conventions.
 ---
 
-# Development Guide
+# Development setup
 
-This guide targets contributors and maintainers. For a system-level view, see
-[architecture](../concepts/architecture.md). For core internals, see the [core module](../modules/core.md).
+This repository is a Gradle composite build with nine product modules plus `build-logic` and `samples`. See [Modules overview](../modules/index.md) and [Architecture](../concepts/architecture.md) for module roles and dependencies.
 
-## Project structure
+## Convention plugins
 
-This repository is a Gradle composite build with these key modules:
+`build-logic` defines precompiled script plugins shared by all modules:
 
-- `build-logic`: convention plugins for centralized build configuration.
-- `model`: shared data types (`TestCase`, `TestSuite`, error types).
-- `example-value`: schema-derived example value generation (SPI + built-ins).
-- `core`: test generation engine (providers, rules, generators).
-- `generator-template`: Mustache-based code generator.
-- `pattern-value`: regex-based value generation (no core dependency).
-- `pattern-support`: pattern integration module (rule + provider + settings).
-- `distribution-bundle`: default wiring for CLI and Gradle plugin.
-- `plugin`: Gradle plugin for build integration.
-- `cli`: command-line interface (JVM and native).
-- `samples`: runnable example projects.
+| Plugin | Scope |
+|---|---|
+| `testgen.kotlin-base` | Java 21 toolchain, Kotlin compiler options, Dokka |
+| `testgen.quality` | Detekt (`build-logic/config/detekt.yml`), Kover, binary compatibility, dependency analysis |
+| `testgen.library` | `testgen.kotlin-base`, `testgen.quality`, Maven Central publishing |
+| `testgen.library-with-allure` | `testgen.library` plus Allure test reporting |
 
-### Convention plugins
+Shared settings files live at `gradle/settings-base.gradle.kts` and `gradle/settings-conventions.gradle.kts`.
 
-The `build-logic` module provides precompiled script plugins that standardize module builds:
-
-| Plugin                        | Description                                               |
-|-------------------------------|-----------------------------------------------------------|
-| `testgen.kotlin-base`         | Kotlin/JVM toolchain (Java 21), compiler options, Dokka   |
-| `testgen.quality`             | Detekt, Kover, binary compatibility, dependency analysis  |
-| `testgen.library`             | Combines kotlin-base + quality + Maven Central publishing |
-| `testgen.library-with-allure` | Extends library with Allure test reporting                |
-
-Modules apply these plugins instead of configuring each tool:
-
-```kotlin
-// build.gradle.kts
-plugins {
-    id("testgen.library-with-allure")
-}
-
-testgenQuality {
-    koverMinCoverage = 95  // Customize coverage threshold
-}
-```
-
-Shared configuration files:
-
-- `build-logic/config/detekt.yml`: centralized detekt rules for all modules
-- `gradle/settings-base.gradle.kts`: repositories and build cache
-- `gradle/settings-conventions.gradle.kts`: version catalog resolution
-
-## Build and test
-
-Common commands:
+## Build and test commands
 
 ```bash
-./gradlew check   # aggregates every included build's check plus the samples
-./gradlew :core:test
-./gradlew :plugin:test
-./gradlew :cli:test
-./gradlew detekt
-./gradlew apiCheck
-```
+./gradlew check               # Aggregates every included build's check plus samples
+./gradlew :core:test          # Single module tests
+./gradlew :core:detekt        # Kotlin lint for a module
+./gradlew :core:apiCheck      # Binary compatibility verification for a module
+./gradlew docsBuild           # Strict MkDocs build (includes Dokka and changelog sync)
 
-CLI distribution builds:
-
-```bash
+# CLI distributions
 ./gradlew :cli:installDist
 ./gradlew :cli:shadowJar
-./gradlew :cli:nativeCompile
+./gradlew :cli:nativeCompile  # Requires GraalVM 21
 ```
 
-## Working on generators, rules, and providers
-
-- Rules: implement `SimpleSchemaValidationRule` or `AuthValidationRule` and register via
-  `TestGenerationModule` (see [SPI](../reference/spi.md) and [rules catalog](../reference/catalogs/rules-catalog.md)).
-- Providers: implement `TestCaseProvider<T>` and wire via a custom `TestSuiteGenerator` or
-  `TestGeneratorConfigurer` (see [providers catalog](../reference/catalogs/providers-catalog.md)).
-- Generators: implement `ArtifactGeneratorFactory` and register via a module (see
-  [generators docs](../how-to/generators.md#test-suite-writer-generator)).
-
-When generator output changes, update snapshot fixtures under `core/src/test/resources` and run
-module tests.
-
-## Configuration defaults
-
-If you add module settings or change defaults, update:
-
-- `DistributionDefaults` in `distribution-bundle`
-- Documentation in `docs/` (index and affected module docs)
+When generator output legitimately changes, regenerate golden fixtures with `UPDATE_SNAPSHOTS=true ./gradlew :core:test :cli:test` and inspect the diff.
 
 ## Native image considerations
 
-The CLI native image configuration is maintained under `cli/src/main/resources/META-INF/native-image/`.
-After adding dependencies that rely on reflection or resources, regenerate configs:
+GraalVM reflection and resource metadata live under `cli/src/main/resources/META-INF/native-image/`. Rules, providers, and modules are wired explicitly without reflection for discovery; reflection metadata covers Mustache contexts, Jackson, and swagger-parser models.
+
+After changing reflected dependencies or models, regenerate metadata against the CLI fixture suite (`openapi-30.yaml`, `openapi-31.yaml`, `swagger-20.yaml`):
 
 ```bash
 ./gradlew :cli:regenerateNativeImageConfig
+./gradlew :cli:testDistributions
 ```
 
-The regeneration task runs the native-image tracing agent against a fixture set
-(`cli/src/test/resources/openapi-30.yaml`, `openapi-31.yaml`, and `swagger-20.yaml` — covering
-OpenAPI 3.0 keywords, OpenAPI 3.1 schema features, and the Swagger 2.0 conversion path) to reduce
-reflection gaps.
+## Code style and testing
 
-Reflection metadata is exercised by the CLI test suite against the fixture specs above.
+- Detekt enforces Kotlin style (4-space indent, max line length 160). Avoid `!!`, prefer immutable `data class` values, fail fast with `require`/`check`, and use SLF4J parameterized logging.
+- Tests use JUnit 6, AssertJ, and Allure with deterministic, isolated fixtures (no network I/O). Assert exact strings and full collection contents, and sort collections deterministically.
+- Update public API dumps via `./gradlew :<module>:apiDump` when binary API changes are intentional.
 
-See the [CLI reference](../reference/cli.md) for details.
+## Related docs
 
-## Code style
-
-This repo is Kotlin-first and relies on automated checks to enforce consistency.
-
-- PascalCase for classes/interfaces; camelCase for functions/variables; UPPER_SNAKE_CASE for constants.
-- Avoid `!!`; use safe calls, `requireNotNull`, or null-object defaults.
-- Prefer immutable data; use `data class` for value types.
-- Use guard clauses and fail fast with `require(...)`/`check(...)`.
-- Formatting is enforced by Detekt (with ktlint rules). Keep edits minimal and avoid reformatting unrelated code.
-- Use SLF4J parameterized logging (no string concatenation).
-
-## Testing
-
-Tests should be deterministic, fast, and isolated.
-
-- Frameworks: JUnit 5, AssertJ, Allure (annotations + steps).
-- Avoid network access. Use fixtures under `core/src/test/resources` when you need OpenAPI specs or snapshot JSON.
-- Prefer focused unit tests over large integration tests.
-- Use stable ordering in assertions (`containsExactly`, sorted lists) to avoid flaky diffs.
-
-## Documentation maintenance
-
-- Keep [docs/index.md](../index.md) in sync with new or renamed docs.
-- Ensure cross-links remain valid and reflect module boundaries.
-- When adding new extension points, update [SPI docs](../reference/spi.md).
+- [Documentation guide](documentation-guide.md)
+- [Publishing artifacts](publishing.md)
+- [Core SPI](../reference/spi.md)

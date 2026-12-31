@@ -18,9 +18,17 @@ paths:
       summary: Operation that fails completely due to budget exceeded
       operationId: budgetExceededOperation
       description: |
-        This operation has a request body with extremely complex nested oneOf/anyOf
-        that will exceed combination budget immediately, causing complete failure.
-        No simpler parameters to generate partial results.
+        This operation produces several test cases (a bounded integer parameter plus a
+        request body), so a maxTestCasesPerOperation of 1 is exceeded and the whole
+        operation is reported as failed at the operation boundary.
+      parameters:
+        - name: limit
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
       requestBody:
         required: true
         content:

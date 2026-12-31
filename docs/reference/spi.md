@@ -1,29 +1,16 @@
 ---
-description: Core SPI (Service Provider Interface) for extending the generator with custom validation rules, test providers, generators, and value providers. Includes interface definitions, registration, and implementation checklist.
+description: Core SPI reference defining extension interfaces for validation rules, test providers, artifact generators, and schema value providers.
 ---
 
-# Core SPI (Extension Interfaces)
+# Core SPI
 
-The SPI lives in `core/src/main/kotlin/.../spi` and defines the stable extension surface for the core module. Implementations should be deterministic,
-side-effect free, and compatible with the generation pipeline.
+Extension interfaces live under `core/src/main/kotlin/.../spi` (and `example-value` for `SchemaValueProvider`). All implementations must be deterministic and side-effect free.
 
-For core entry points, see the [core module](../modules/core.md). For built-in catalogs, see [rules](catalogs/rules-catalog.md) and
-[providers](catalogs/providers-catalog.md). For distribution defaults, see [distribution settings](distribution-settings.md). For contributor workflow, see
-[development setup](../contributing/development-setup.md).
-
-## Validation Rules
-
-Validation rules are the primary extension point for generating new negative test cases.
+## Validation rules
 
 ### SchemaValidationRule
 
-`SchemaValidationRule` produces invalid values as `RuleValue` instances.
-
-Contract summary:
-
-- Input: `Schema<*>` + `TestGenerationContext`
-- Output: `Sequence<RuleValue>` (empty when not applicable)
-- Must be deterministic and side-effect free
+Produces invalid values for a schema node as a lazy `Sequence<RuleValue>`. Return `emptySequence()` when the rule does not apply.
 
 ```kotlin
 public interface SchemaValidationRule {
@@ -34,7 +21,7 @@ public interface SchemaValidationRule {
 
 ### RuleValue
 
-`RuleValue` contains the rule description and an invalid value:
+Carries a description stack (outermost prefix first) and an invalid substitution value. Composed rules call `grow` to prepend property or item context.
 
 ```kotlin
 public data class RuleValue(
@@ -47,15 +34,9 @@ public data class RuleValue(
 }
 ```
 
-- `description`: Stack of description parts (outermost prefix first)
-- `value`: The invalid value to substitute
-- `buildDescription()`: Concatenates the description stack into a test case name
-- `grow()`: Used by composed rules to prepend context (e.g., array index, property path)
-
 ### SimpleSchemaValidationRule
 
-`SimpleSchemaValidationRule` is a marker interface for rules that operate on a single schema node. Composed rules (array/object item traversal) are wired
-separately and can re-apply the full rule list to nested schemas.
+Marker interface for single-node schema rules. Composed rules (`ArrayItemSchemaValidationRule`, `ObjectItemSchemaValidationRule`) re-apply all schema rules to nested elements.
 
 ```kotlin
 public interface SimpleSchemaValidationRule : SchemaValidationRule
@@ -63,13 +44,7 @@ public interface SimpleSchemaValidationRule : SchemaValidationRule
 
 ### AuthValidationRule
 
-`AuthValidationRule` produces complete negative `TestCase` objects because auth permutations can touch multiple fields and expected status codes.
-
-Contract summary:
-
-- `decide(context)`: whether the rule is applicable
-- `apply(context)`: returns `Sequence<TestCase>`
-- Must set an explicit `expectedStatusCode` (401/403 for most auth-negative cases)
+Produces complete negative `TestCase` objects because auth mutations can affect multiple fields and status codes (401 or 403). Always set `expectedStatusCode` explicitly.
 
 ```kotlin
 public interface AuthValidationRule {
@@ -79,38 +54,13 @@ public interface AuthValidationRule {
 }
 ```
 
-### Rule registration
+Register custom rules via `TestGenerationModule.extraSimpleSchemaRules()` or `extraAuthRules()`. `ManualRuleRegistry` sorts rules by fully qualified class name and filters out classes listed in `ignoreSchemaValidationRules` or `ignoreAuthValidationRules`.
 
-Rules are registered via:
-
-1. **Built-in**: Add to `BuiltInRules.simpleSchemaValidationRules()` or `BuiltInRules.authValidationRules()`
-2. **Module**: Implement `TestGenerationModule.extraSimpleSchemaRules()` or `extraAuthRules()`
-
-See [Custom rules](../how-to/extending.md#custom-validation-rules) for module-based registration.
-
-### Rule filtering
-
-Rules can be ignored via settings:
-
-- `ignoreSchemaValidationRules`: List of FQCNs to skip
-- `ignoreAuthValidationRules`: List of FQCNs to skip
-
-The FQCN is the fully qualified class name (e.g., `art.galushko.openapi.testgen.rules.schema.OutOfMinimumLengthStringSchemaValidationRule`), not the value
-from `getRuleName()`.
-
-### RuleRegistry
-
-`RuleRegistry` assembles deterministically ordered rule lists and applies ignore filters (default: `ManualRuleRegistry`). Most extensions should register
-additional rules via `TestGenerationModule` rather than implement a custom registry.
-
-## Test Providers
-
-Providers are responsible for turning rules (and other logic) into generated `TestCase` objects.
+## Test providers
 
 ### TestCaseProvider
 
-`TestCaseProvider<T>` consumes a specific OpenAPI element (the generic `T`) and the current `TestGenerationContext`, and returns an
-`Outcome<List<TestCase>>`.
+Turns an OpenAPI element (`Operation`, `Parameter`, or `RequestBody`) and `TestGenerationContext` into `Outcome<List<TestCase>>`.
 
 ```kotlin
 public interface TestCaseProvider<T> {
@@ -118,29 +68,13 @@ public interface TestCaseProvider<T> {
 }
 ```
 
-Typical `T` values:
-
-- `Operation` for top-level providers that run per operation.
-- `Parameter` for parameter-focused providers (delegated to by an operation provider).
-- `RequestBody` for request-body-focused providers (delegated to by an operation provider).
-
-Core runs operation-level providers in a fixed order (auth -> parameters -> request body) via `ProviderOrchestrator`. Most extensions should add new *rules*
-rather than new providers; adding a new provider typically requires embedding and custom wiring.
-
-Guidelines:
-
-- Do not mutate inputs (valid case, context, OpenAPI models).
-- Preserve deterministic ordering.
-- Prefer composition of smaller providers per concern.
-- Use provider boundary helpers (`runProviderSafely`) so exceptions become structured failures.
+`ProviderOrchestrator` runs operation-level providers in fixed order: auth, parameters, then request body. Wrap provider logic in `runProviderSafely` so exceptions become structured failures, and never mutate input models. Prefer adding rules over custom providers unless you are changing core wiring.
 
 ## Generators
 
-Generators emit artifacts based on generated test suites.
-
 ### ArtifactGenerator
 
-`ArtifactGenerator` writes artifacts for a `TestSuite` (or a list of suites).
+Writes output artifacts for one or more suites.
 
 ```kotlin
 public interface ArtifactGenerator {
@@ -149,15 +83,9 @@ public interface ArtifactGenerator {
 }
 ```
 
-Guidelines:
-
-- Keep output deterministic (stable ordering, no timestamps).
-- Validate inputs early and fail with actionable error messages.
-- Localize I/O; avoid global state.
-
 ### ArtifactGeneratorFactory
 
-Factories create generator instances and validate generator options.
+Validates options up front and creates a fresh `ArtifactGenerator` per run. Register factories via `TestGenerationModule.artifactGeneratorFactories()` so `ArtifactGeneratorRegistry` resolves them by `id`.
 
 ```kotlin
 public interface ArtifactGeneratorFactory {
@@ -167,59 +95,32 @@ public interface ArtifactGeneratorFactory {
 }
 ```
 
-Guidelines:
-
-- Use a stable, unique generator id.
-- Validate options up-front.
-- Create a fresh generator instance per execution run.
-
-### Generator registration
-
-Generators are selected by `id` via `ArtifactGeneratorRegistry`. Register factories by contributing them from a `TestGenerationModule` and passing that
-module to the engine wiring (CLI, Gradle plugin, or embedding code).
-
-## Value Providers
-
-Schema-derived example values are generated via the `example-value` module.
+## Value providers
 
 ### SchemaValueProvider
 
-`SchemaValueProvider` is a functional interface:
+Functional interface in `example-value` that returns a deterministic example value for a schema, or `null` when not applicable.
 
 ```kotlin
 fun provide(schema: Schema<*>, variationIndex: Int): Any?
 ```
 
-Guidelines:
-
-- Return `null` when not applicable.
-- Keep outputs deterministic for identical inputs.
-- Use `variationIndex` to generate deterministic variations when uniqueness is required.
-
-See also: [module catalog](../modules/index.md#example-value)
+Register custom providers via `TestGenerationModule.schemaValueProviders()` and include their ids in `exampleValues.providers`.
 
 ## SecuritySchemeToScope
 
-`SecuritySchemeToScope` pairs a resolved OpenAPI `SecurityScheme` with its name and scopes. Auth rules and `SecurityValueProvider` use this model when
-deriving valid or invalid security values.
+Pairs a resolved OpenAPI `SecurityScheme` with its scheme name and required scopes for auth rules and `SecurityValueProvider`.
 
 ## Implementation checklist
 
-- Deterministic iteration order; no non-deterministic maps/sets.
-- No mutation of `TestGenerationContext` or `OpenAPI` models.
-- Return empty sequences when a rule/provider is not applicable.
-- Set `expectedStatusCode` explicitly for auth rules.
-- Wrap provider logic with `runProviderSafely`.
+- Keep iteration order deterministic and sort keys before output.
+- Never mutate `TestGenerationContext` or OpenAPI models.
+- Return `emptySequence()` or `null` when an extension does not apply.
+- Set `expectedStatusCode` explicitly in auth rules.
+- Wrap provider execution with `runProviderSafely`.
 
 ## Related docs
 
-- Reference: [Rules catalog](catalogs/rules-catalog.md)
-- Reference: [Providers catalog](catalogs/providers-catalog.md)
-- How-to: [Generators](../how-to/generators.md)
-- Reference: [Model](model.md)
-- How-to: [Custom rules](../how-to/extending.md#custom-validation-rules)
-- How-to: [Custom providers](../how-to/extending.md#custom-providers)
-- How-to: [Custom generators](../how-to/extending.md#custom-generators)
-- How-to: [Custom modules](../how-to/extending.md#custom-modules)
-- Concepts: [Architecture](../concepts/architecture.md#determinism-guarantees)
-- Module: [Pattern support](../modules/index.md#pattern-support)
+- [Extending the generator](../how-to/extending.md)
+- [Rules catalog](catalogs/rules-catalog.md)
+- [Providers catalog](catalogs/providers-catalog.md)

@@ -11,27 +11,29 @@ concurrency:
 
 env:
   JAVA_VERSION: '21'
-  NODE_VERSION: '20'
+  NODE_VERSION: '24'
 
 jobs:
   validate-wrapper:
     name: Validate Gradle Wrapper
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: gradle/actions/wrapper-validation@v5
+      - uses: actions/checkout@v7
+      - uses: gradle/actions/wrapper-validation@v6
 
   build:
     name: Build & Test
     needs: validate-wrapper
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
       - run: chmod +x ./gradlew
       - name: Build and Test All Modules
         # Root `build` aggregates every included build's `check` (see root build.gradle.kts)
@@ -40,7 +42,7 @@ jobs:
 
       - name: Upload coverage to Codecov
         # Tokenless upload for public repos; never fails the build if Codecov is unavailable.
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           files: '**/build/reports/kover/report.xml'
           fail_ci_if_error: false
@@ -50,12 +52,14 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
       - run: chmod +x ./gradlew ./scripts/compat-check.sh
       - name: Consumer compatibility checks
         # Publishes the full stack to Maven Local, then consumes the published plugin from real
@@ -64,7 +68,7 @@ jobs:
         run: ./scripts/compat-check.sh
       - name: Upload compatibility test report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: compatibility-test-report
           path: plugin/build/reports/tests/compatibilityTest/
@@ -75,16 +79,18 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
       - run: chmod +x ./gradlew
       - run: ./gradlew :cli:shadowJar --build-cache
       - run: ./gradlew :cli:testFatJar --build-cache
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-fatjar
           path: cli/build/libs/openapi-testgen-*-all.jar
@@ -118,7 +124,7 @@ jobs:
             artifact: openapi-testgen.exe
             static: false
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: graalvm/setup-graalvm@v1
         with:
           java-version: ${{ env.JAVA_VERSION }}
@@ -126,7 +132,9 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           native-image-job-reports: ${{ matrix.os != 'windows-latest' && matrix.os != 'macos-latest' }}
           native-image-musl: ${{ matrix.static }}
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
       - run: chmod +x ./gradlew
         if: runner.os != 'Windows'
 
@@ -135,12 +143,12 @@ jobs:
         if: runner.os == 'Windows'
         run: New-Item -ItemType Directory -Force -Path D:\Temp
 
-      - name: Build and Test Native Image
-        run: ${{ runner.os == 'Windows' && '.\gradlew.bat' || './gradlew' }} :cli:testNative --build-cache ${{ matrix.static && '-Pstatic-linux' || '' }}
+      - name: Build and Test Native Image and Distribution Parity
+        run: ${{ runner.os == 'Windows' && '.\gradlew.bat' || './gradlew' }} :cli:testNative :cli:testDistributions --build-cache ${{ matrix.static && '-Pstatic-linux' || '' }}
         env:
           GRADLE_OPTS: ${{ runner.os == 'Windows' && '-Djava.io.tmpdir=D:\Temp' || '' }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-${{ matrix.target }}
           path: cli/build/native/nativeCompile/${{ matrix.artifact }}
@@ -151,14 +159,14 @@ jobs:
     needs: [build-fat-jar, build-native]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: sudo apt-get install -y jq
 
       - name: Download all build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           pattern: native-*
@@ -187,13 +195,13 @@ jobs:
           echo "Created tarballs:"
           ls -la "$TARBALLS"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: npm-packages
           path: cli/build/npm/
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: npm-tarballs
           path: cli/build/npm-tarballs/
@@ -207,16 +215,16 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
-        node: ['18', '20', '22']
+        node: ['18', '22', '24']
     steps:
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: npm-tarballs
           path: tarballs
@@ -259,17 +267,17 @@ jobs:
       matrix:
         pm: [npm, pnpm, yarn, bun]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
       - uses: oven-sh/setup-bun@v2
         if: matrix.pm == 'bun'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: npm-tarballs
           path: tarballs
@@ -284,7 +292,7 @@ jobs:
         run: |
           docker run -d -p 4873:4873 --name verdaccio \
             -v "$GITHUB_WORKSPACE/.github/verdaccio/config.yaml:/verdaccio/conf/config.yaml" \
-            verdaccio/verdaccio
+            verdaccio/verdaccio:7.2.1
           for i in {1..30}; do
             curl -fsS http://localhost:4873/-/ping > /dev/null && echo "Verdaccio ready" && break
             sleep 1
@@ -293,8 +301,12 @@ jobs:
       - name: Publish packages to Verdaccio
         run: |
           cd tarballs
+          VERDACCIO_TOKEN="$(curl -fsS -X PUT \
+            -H "Content-Type: application/json" \
+            -d '{"name":"ci-test","password":"ci-test-password","type":"user"}' \
+            http://localhost:4873/-/user/org.couchdb.user:ci-test | jq -er '.token')"
           npm config set registry http://localhost:4873
-          npm config set //localhost:4873/:_authToken "test-token"
+          npm config set //localhost:4873/:_authToken "$VERDACCIO_TOKEN"
           for pkg in openapi-testgen-cli-{linux-x64,linux-arm64,darwin-arm64,win32-x64}-*.tgz; do
             [[ -f "$pkg" ]] && npm publish "$pkg" --access public
           done

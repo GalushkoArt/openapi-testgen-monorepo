@@ -342,580 +342,6 @@
                 "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
             },
             {
-                "name" : "Incorrect Request Body: Object Property contactInfo Missed Required Object Properties address",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : { },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Missed Required Object Properties email",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : { },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Missed Required Object Properties phone",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : { },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Null For Required Property address",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "address" : null
-                    },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Null For Required Property email",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "email" : null
-                    },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Null For Required Property phone",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "phone" : null
-                    },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Object Property address Missed Required Object Properties city",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "address" : {
-                            "country" : "a",
-                            "street" : "a"
-                        }
-                    },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Object Property address Missed Required Object Properties country",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "address" : {
-                            "city" : "a",
-                            "street" : "a"
-                        }
-                    },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Object Property address Missed Required Object Properties street",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "address" : {
-                            "city" : "a",
-                            "country" : "a"
-                        }
-                    },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Object Property address Null For Required Property city",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "address" : {
-                            "city" : null,
-                            "country" : "a",
-                            "street" : "a"
-                        }
-                    },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Object Property address Null For Required Property country",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "address" : {
-                            "city" : "a",
-                            "country" : null,
-                            "street" : "a"
-                        }
-                    },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Object Property address Null For Required Property street",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "address" : {
-                            "city" : "a",
-                            "country" : "a",
-                            "street" : null
-                        }
-                    },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property contactInfo Object Property email Wrong Email Format",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "email" : "invalid.email@example"
-                    },
-                    "firstName" : "a"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
                 "name" : "Incorrect Request Body: Object Property email Wrong Email Format",
                 "method" : "POST",
                 "path" : "/users",
@@ -945,51 +371,7 @@
                         "email" : "test0@example.com"
                     },
                     "firstName" : "a",
-                    "email" : "invalid.email@example"
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : {
-                    "data" : { },
-                    "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
-                    "status" : "success",
-                    "timestamp" : "2025-05-05T17:32:28Z"
-                },
-                "responseBodyMediaType" : "application/json",
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
-            },
-            {
-                "name" : "Incorrect Request Body: Object Property metadata Out Of Minimum Length String",
-                "method" : "POST",
-                "path" : "/users",
-                "queryParams" : { },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "age" : 0,
-                    "contactInfo" : {
-                        "email" : "test0@example.com"
-                    },
-                    "firstName" : "a",
-                    "metadata" : ""
+                    "email" : "invalid.email.example.com"
                 },
                 "requestBodyMediaType" : "application/json",
                 "expectedBody" : {
@@ -1079,37 +461,37 @@
                     "firstName" : "a",
                     "tags" : [
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         },
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         },
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         },
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         },
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         },
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         },
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         },
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         },
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         },
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         },
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            "key" : "a"
                         }
                     ]
                 },
@@ -1347,7 +729,7 @@
                     "firstName" : "a",
                     "tags" : [
                         {
-                            "key" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                            "key" : "a",
                             "value" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
                         }
                     ]
@@ -1410,10 +792,6 @@
                 "pathParams" : { },
                 "headers" : [
                     {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    },
-                    {
                         "key" : "X-API-Key",
                         "value" : "some_really_invalid_api_key"
                     }
@@ -1422,10 +800,6 @@
                 "securityValues" : {
                     "queryParams" : { },
                     "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        },
                         {
                             "key" : "X-API-Key",
                             "value" : "some_really_invalid_api_key"
@@ -1551,7 +925,7 @@
                         "email" : "test0@example.com",
                         "id" : "d5a5495b-cbdc-4237-a66e-000000000000",
                         "role" : "user",
-                        "username" : "aaaaaaaaaaaaaaaaaaaa"
+                        "username" : "aaa"
                     },
                     "requestId" : "d5a5495b-cbdc-4237-a66e-000000000000",
                     "status" : "success",

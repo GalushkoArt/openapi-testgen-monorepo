@@ -9,45 +9,52 @@ import io.restassured.RestAssured
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.BeforeEach
+{{#useJackson3}}
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.json.JsonMapper
+{{/useJackson3}}
+{{^useJackson3}}
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
-{{#customVariables.springBootTest}}
+{{/useJackson3}}
+{{#springBootTest}}
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.beans.factory.annotation.Autowired
-{{/customVariables.springBootTest}}
+{{/springBootTest}}
 
-{{#customVariables.springBootTest}}
+{{#springBootTest}}
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT
 )
-{{/customVariables.springBootTest}}
-@DisplayName("Tests for {{operationName}}")
+{{/springBootTest}}
+@DisplayName("Tests for {{{escapedOperationName}}}")
 class {{className}} {
-{{#customVariables.springBootTest}}
+{{#springBootTest}}
     @Autowired
-    lateinit var objectMapper: ObjectMapper
-{{/customVariables.springBootTest}}
-{{^customVariables.springBootTest}}
-    val objectMapper = ObjectMapper()
-{{/customVariables.springBootTest}}
+    lateinit var objectMapper: {{#useJackson3}}JsonMapper{{/useJackson3}}{{^useJackson3}}ObjectMapper{{/useJackson3}}
+{{/springBootTest}}
+{{^springBootTest}}
+    val objectMapper = {{#useJackson3}}JsonMapper.builder().build(){{/useJackson3}}{{^useJackson3}}ObjectMapper(){{/useJackson3}}
+{{/springBootTest}}
 
     @BeforeEach
     fun setup() {
-        RestAssured.baseURI = "{{customVariables.baseUrl}}"
+        RestAssured.baseURI = "{{{escapedBaseUrl}}}"
     }
 
     private fun assertExpectedJsonBody(expectedBodyJson: String, responseBody: String) {
         val expectedNode = objectMapper.readTree(expectedBodyJson)
         val actualNode = try {
             objectMapper.readTree(responseBody)
-        } catch (e: JsonProcessingException) {
+        } catch (e: {{#useJackson3}}JacksonException{{/useJackson3}}{{^useJackson3}}JsonProcessingException{{/useJackson3}}) {
             null
         }
 
         when {
             actualNode != null -> Assertions.assertEquals(expectedNode, actualNode)
-            expectedNode.isValueNode -> Assertions.assertEquals(expectedNode.asText(), responseBody)
+            expectedNode.isValueNode -> Assertions.assertEquals(expectedNode.{{#useJackson3}}asString(){{/useJackson3}}{{^useJackson3}}asText(){{/useJackson3}}, responseBody)
             else -> Assertions.fail("Response body is not valid JSON")
         }
     }

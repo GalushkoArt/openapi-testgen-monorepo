@@ -25,6 +25,9 @@ internal data class TemplateArtifactGeneratorOptions(
 
     // Content customization
     val fileHeaderComment: String? = null,
+    // Resolved built-in framework flags derived from templateVariables
+    val springBootTest: Boolean = false,
+    val useJackson3: Boolean = false,
 ) {
     init {
         require(templateSet.isNotBlank()) { "templateSet cannot be blank" }
@@ -56,12 +59,34 @@ internal enum class WriteMode {
     SKIP_IF_EXISTS,
 }
 
+/** Option keys understood by the `template` generator; `templateVariables` content stays free-form. */
+internal val KNOWN_TEMPLATE_OPTIONS: Set<String> = setOf(
+    "templateSet",
+    "classTemplatePath",
+    "customTemplateDir",
+    "templateVariables",
+    "outputFileExtension",
+    "outputFileNamePattern",
+    "writeMode",
+    "fileHeaderComment",
+)
+
+private fun Map<String, Any?>.stringOption(option: String): String? = when (val raw = this[option]) {
+    is String? -> raw
+    else -> throw IllegalArgumentException("Invalid '$option' option: '$raw'. Expected string.")
+}
+
 @Suppress("CyclomaticComplexMethod")
 internal fun transformAndValidateTemplateOptions(map: Map<String, Any?>): TemplateArtifactGeneratorOptions {
-    val templateSet = map["templateSet"] as? String ?: map["classTemplatePath"]?.let { "custom" } ?: "restassured-java"
-    val customTemplateDir = map["customTemplateDir"] as? String
+    val unknownOptions = map.keys - KNOWN_TEMPLATE_OPTIONS
+    require(unknownOptions.isEmpty()) {
+        "Unknown generatorOptions for template generator: ${unknownOptions.sorted()}. Known options: ${KNOWN_TEMPLATE_OPTIONS.sorted()}"
+    }
+    val customClassTemplatePath = map.stringOption("classTemplatePath")
+    val templateSet = map.stringOption("templateSet") ?: customClassTemplatePath?.let { "custom" } ?: "restassured-java"
+    val customTemplateDir = map.stringOption("customTemplateDir")
 
-    val classTemplatePath = map["classTemplatePath"] as? String ?: "templates/{{templateSet}}/class.mustache"
+    val classTemplatePath = customClassTemplatePath ?: "templates/{{templateSet}}/class.mustache"
 
     val templateVariables = when (val tv = map["templateVariables"]) {
         is Map<*, *> -> tv.entries.associate { (k, v) -> k.toString() to v }
@@ -69,24 +94,29 @@ internal fun transformAndValidateTemplateOptions(map: Map<String, Any?>): Templa
         else -> throw IllegalArgumentException("Invalid 'templateVariables' option: '$tv'. Expected map.")
     }
 
-    val outputFileExtension = map["outputFileExtension"] as? String ?: when {
+    val outputFileExtension = map.stringOption("outputFileExtension") ?: when {
         templateSet.contains("kotlin", true) -> "kt"
         templateSet.contains("java", true) -> "java"
         else -> throw IllegalArgumentException("Cannot identify file extension. Please specify 'outputFileExtension' option in generatorOptions")
     }
-    val outputFileNamePattern = map["outputFileNamePattern"] as? String ?: "{{className}}.{{outputFileExtension}}"
+    val outputFileNamePattern = map.stringOption("outputFileNamePattern") ?: "{{className}}.{{outputFileExtension}}"
 
-    val writeMode = try {
-        (map["writeMode"] as? String)?.let { WriteMode.valueOf(it) } ?: WriteMode.OVERWRITE
-    } catch (e: IllegalArgumentException) {
-        throw IllegalArgumentException(
-            "Invalid 'writeMode' option: '${map["writeMode"]}'. Supported values: " +
-                WriteMode.entries.joinToString { it.name },
-            e
-        )
+    val writeMode = map.stringOption("writeMode")?.let { raw ->
+        requireNotNull(WriteMode.entries.find { it.name.equals(raw, ignoreCase = true) }) {
+            "Invalid 'writeMode' option: '$raw'. Supported values: " + WriteMode.entries.joinToString { it.name }
+        }
+    } ?: WriteMode.OVERWRITE
+
+    val fileHeaderComment = map.stringOption("fileHeaderComment")
+    val springBootMajor = parseMajorVersion(templateVariables["springBootVersion"], "springBootVersion", SUPPORTED_SPRING_BOOT_VERSIONS)
+    val jacksonMajor = parseMajorVersion(templateVariables["jacksonVersion"], "jacksonVersion", SUPPORTED_JACKSON_VERSIONS)
+    val explicitSpringBootTest = parseOptionalBoolean(templateVariables["springBootTest"], "springBootTest")
+    val springBootTest = explicitSpringBootTest ?: (springBootMajor != null)
+    val useJackson3 = when (jacksonMajor) {
+        JACKSON_MAJOR_3 -> true
+        JACKSON_MAJOR_2 -> false
+        else -> springBootMajor == SPRING_BOOT_MAJOR_4
     }
-
-    val fileHeaderComment = map["fileHeaderComment"] as? String
 
     val options = TemplateArtifactGeneratorOptions(
         templateSet = templateSet,
@@ -97,7 +127,51 @@ internal fun transformAndValidateTemplateOptions(map: Map<String, Any?>): Templa
         outputFileNamePattern = outputFileNamePattern,
         writeMode = writeMode,
         fileHeaderComment = fileHeaderComment,
+        springBootTest = springBootTest,
+        useJackson3 = useJackson3,
     )
 
     return options
+}
+
+private const val SPRING_BOOT_MAJOR_3 = 3
+private const val SPRING_BOOT_MAJOR_4 = 4
+private const val JACKSON_MAJOR_2 = 2
+private const val JACKSON_MAJOR_3 = 3
+private val SUPPORTED_SPRING_BOOT_VERSIONS = setOf(SPRING_BOOT_MAJOR_3, SPRING_BOOT_MAJOR_4)
+private val SUPPORTED_JACKSON_VERSIONS = setOf(JACKSON_MAJOR_2, JACKSON_MAJOR_3)
+private val NUMERIC_VERSION_PATTERN = Regex("""^\d+(\.\d+)*$""")
+
+private fun parseMajorVersion(raw: Any?, variableName: String, supportedMajors: Set<Int>): Int? {
+    if (raw == null) return null
+    val text = when (raw) {
+        is Number, is String -> raw.toString().trim()
+        else -> throw IllegalArgumentException(
+            "Unsupported '$variableName' template variable: '$raw'. Supported major versions: ${supportedMajors.sorted().joinToString(", ")}."
+        )
+    }
+    val major = text.takeIf { NUMERIC_VERSION_PATTERN.matches(it) }
+        ?.substringBefore('.')
+        ?.toIntOrNull()
+    require(major != null && major in supportedMajors) {
+        "Unsupported '$variableName' template variable: '$raw'. Supported major versions: ${supportedMajors.sorted().joinToString(", ")}."
+    }
+    return major
+}
+
+private fun parseOptionalBoolean(raw: Any?, variableName: String): Boolean? {
+    return when (raw) {
+        null -> null
+        is Boolean -> raw
+        is String -> when (raw.trim().lowercase()) {
+            "true" -> true
+            "false", "" -> false
+            else -> throw IllegalArgumentException(
+                "Invalid '$variableName' template variable: '$raw'. Expected boolean ('true' or 'false')."
+            )
+        }
+        else -> throw IllegalArgumentException(
+            "Invalid '$variableName' template variable: '$raw'. Expected boolean ('true' or 'false')."
+        )
+    }
 }

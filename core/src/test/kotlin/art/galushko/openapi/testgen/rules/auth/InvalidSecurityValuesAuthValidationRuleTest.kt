@@ -305,7 +305,7 @@ class InvalidSecurityValuesAuthValidationRuleTest {
             Operation().security(listOf(SecurityRequirement().addList("api_key").addList("bearer").addList("JSESSIONID")))
         }
 
-        val apiKey = API_KEY_HEADER_NAME with "<valid_X-API-Key_api_key_placeholder>"
+        val apiKey = API_KEY_HEADER_NAME with "<valid_api_key_api_key_placeholder>"
         val invalidApiKey = "X-API-Key" with "some_really_invalid_api_key"
         val bearer = AUTHORIZATION_HEADER with "<valid_bearer_placeholder>"
         val invalidBearer = "authorization" with "bearer some_really_invalid_authorization_header"
@@ -367,5 +367,47 @@ class InvalidSecurityValuesAuthValidationRuleTest {
             ),
         )
         assertThat(testCases).`as`("Test cases stream should contain expected test cases").containsExactlyInAnyOrderElementsOf(expected)
+    }
+
+    @Test
+    @DisplayName("apply should drop a case whose remaining valid credentials satisfy another OR alternative")
+    @Description("With (api_key AND basic) OR api_key, invalidating only basic leaves a valid api_key that the second alternative accepts")
+    fun applyShouldDropCasesAuthorizedByOtherAlternative() {
+        val openAPI = openApiWithSchemes(
+            mapOf(
+                API_KEY_SCHEME_NAME to apiKeyScheme(SecurityScheme.In.HEADER),
+                "basic" to SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("basic"),
+            )
+        )
+        val operation = Operation().security(
+            listOf(
+                SecurityRequirement().addList(API_KEY_SCHEME_NAME).addList("basic"),
+                SecurityRequirement().addList(API_KEY_SCHEME_NAME),
+            )
+        )
+
+        val testCases = step("Call apply") { rule.apply(createTestContext(createBasicTestCase(), operation, openAPI)).toList() }
+
+        assertThat(testCases.map { it.name }).containsExactly(
+            "Invalid $API_KEY_HEADER_NAME API key security",
+            "Invalid $API_KEY_HEADER_NAME API key and Authorization header security",
+            "Invalid $API_KEY_HEADER_NAME API key security",
+        )
+        val fromAndRequirement = testCases.first()
+        assertThat(fromAndRequirement.headers).containsExactly(
+            AUTHORIZATION_HEADER with "<valid_basic_placeholder>",
+            API_KEY_HEADER_NAME with BasicTestDataProvider().invalidApiKey(),
+        )
+    }
+
+    @Test
+    @DisplayName("decide should return false when an empty requirement allows anonymous access")
+    fun decideShouldReturnFalseWhenAnonymousAllowed() {
+        val openAPI = openAPIWithApiKeyScheme(API_KEY_SCHEME_NAME, SecurityScheme.In.HEADER)
+        val operation = Operation().security(listOf(SecurityRequirement().addList(API_KEY_SCHEME_NAME), SecurityRequirement()))
+
+        val result = step("Call decide") { rule.decide(createTestContext(createBasicTestCase(), operation, openAPI)) }
+
+        assertThat(result).isFalse()
     }
 }

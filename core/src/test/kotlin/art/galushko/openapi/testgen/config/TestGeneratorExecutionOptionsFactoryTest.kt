@@ -2,6 +2,9 @@ package art.galushko.openapi.testgen.config
 
 import art.galushko.openapi.testgen.example.config.EmailProviderSettings
 import art.galushko.openapi.testgen.example.config.ExampleValueSettings
+import art.galushko.openapi.testgen.logging.TestLogCapture
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
 import io.qameta.allure.Epic
 import io.qameta.allure.Feature
 import io.qameta.allure.Story
@@ -11,8 +14,10 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.OffsetDateTime
 
 @Epic("Configuration")
 @Feature("Options Factory")
@@ -212,8 +217,8 @@ class TestGeneratorExecutionOptionsFactoryTest {
         }
 
         @Test
-        @DisplayName("should warn but not throw for unknown test generation settings")
-        fun shouldWarnForUnknownTestGenerationSettings(@TempDir tempDir: Path) {
+        @DisplayName("should reject unknown test generation settings")
+        fun shouldRejectUnknownTestGenerationSettings(@TempDir tempDir: Path) {
             val config = GeneratorConfig(
                 specFile = "spec.yaml",
                 outputDir = tempDir.toString(),
@@ -223,9 +228,9 @@ class TestGeneratorExecutionOptionsFactoryTest {
                 ),
             )
 
-            // Unknown keys are logged as warnings but don't throw
-            val options = TestGeneratorExecutionOptionsFactory.fromConfig(config)
-            assertThat(options.specFile).isEqualTo("spec.yaml")
+            assertThatThrownBy { TestGeneratorExecutionOptionsFactory.fromConfig(config) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageStartingWith("Unknown testGenerationSettings keys: [unknownKey].")
         }
 
         @Test
@@ -257,8 +262,8 @@ class TestGeneratorExecutionOptionsFactoryTest {
         }
 
         @Test
-        @DisplayName("should warn for module settings when extractor is NOT provided")
-        fun shouldWarnForModuleSettingsWithoutExtractor(@TempDir tempDir: Path) {
+        @DisplayName("should reject module settings when extractor is NOT provided")
+        fun shouldRejectModuleSettingsWithoutExtractor(@TempDir tempDir: Path) {
             val config = GeneratorConfig(
                 specFile = "spec.yaml",
                 outputDir = tempDir.toString(),
@@ -270,9 +275,24 @@ class TestGeneratorExecutionOptionsFactoryTest {
                 ),
             )
 
-            // Without extractor, the key is treated as unknown and logged as warning
-            val options = TestGeneratorExecutionOptionsFactory.fromConfig(config)
-            assertThat(options.moduleSettings.get<Any>("patternGeneration")).isNull()
+            // Without an extractor claiming the key it is unknown to core and rejected
+            assertThatThrownBy { TestGeneratorExecutionOptionsFactory.fromConfig(config) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageStartingWith("Unknown testGenerationSettings keys: [patternGeneration].")
+        }
+
+        @Test
+        @DisplayName("should reject two extractors claiming the same settings key")
+        fun shouldRejectDuplicateExtractorKeys(@TempDir tempDir: Path) {
+            val config = GeneratorConfig(specFile = "spec.yaml", outputDir = tempDir.toString(), generator = "template")
+            val extractor = object : ModuleSettingsExtractor {
+                override val settingsKey: String = "dup"
+                override fun parse(raw: Any?): Any = raw ?: "none"
+            }
+
+            assertThatThrownBy { TestGeneratorExecutionOptionsFactory.fromConfig(config, moduleExtractors = listOf(extractor, extractor)) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage("Multiple module settings extractors claim the same testGenerationSettings key(s): [dup]")
         }
     }
 
@@ -543,9 +563,92 @@ class TestGeneratorExecutionOptionsFactoryTest {
             assertThat(result).contains("maxSchemaDepth:")
             assertThat(result).contains("validSecurityValues:")
             assertThat(result).contains("apiKey:")
-            assertThat(result).contains("testKey")
+            assertThat(result).contains("\"***\"")
+            assertThat(result).doesNotContain("testKey")
             assertThat(result).contains("alwaysWriteTests:")
             assertThat(result).contains("true")
+        }
+
+        @Test
+        @DisplayName("should redact validSecurityValues in both toString fallback and DEBUG logging")
+        fun shouldRedactSecretsInFallbackAndDebugLogs(@TempDir tempDir: Path) {
+            val unserializable = object {
+                @Suppress("unused")
+                val broken: String
+                    get() = throw IllegalStateException("cannot serialize")
+            }
+            val optionsWithSecret = TestGeneratorExecutionOptions(
+                specFile = "test.yaml",
+                outputDir = tempDir,
+                generatorId = "template",
+                generatorOptions = mapOf("bad" to unserializable),
+                testGenerationSettings = TestGenerationSettings(
+                    validSecurityValues = mapOf(
+                        "apiKey" to "super-secret-api-key",
+                        "oauth[read]" to "Bearer super-secret-token",
+                    ),
+                ),
+                alwaysWriteTests = false,
+            )
+
+            val fallbackOutput = TestGeneratorExecutionOptionsFactory.prettyPrint(optionsWithSecret)
+            assertThat(fallbackOutput)
+                .contains("apiKey=***")
+                .contains("oauth[read]=***")
+                .doesNotContain("super-secret-api-key")
+                .doesNotContain("super-secret-token")
+
+            val redactedSettingsYaml = TestGeneratorExecutionOptionsFactory.prettyPrint(
+                TestGenerationSettings(validSecurityValues = mapOf("bearer" to "secret-jwt"))
+            )
+            assertThat(redactedSettingsYaml)
+                .contains("bearer:")
+                .contains("\"***\"")
+                .doesNotContain("secret-jwt")
+
+            val factoryLogger = LoggerFactory.getLogger(TestGeneratorExecutionOptionsFactory::class.java) as Logger
+            val previousLevel = factoryLogger.level
+            factoryLogger.level = Level.DEBUG
+            try {
+                val (resolved, logs) = TestLogCapture.capture {
+                    TestGeneratorExecutionOptionsFactory.fromConfig(
+                        config = GeneratorConfig(
+                            specFile = "spec.yaml",
+                            outputDir = tempDir.toString(),
+                            generator = "template",
+                            testGenerationSettings = mapOf(
+                                "validSecurityValues" to mapOf("apiKey" to "logged-secret-value"),
+                            ),
+                        ),
+                    )
+                }
+                assertThat(resolved.testGenerationSettings.validSecurityValues["apiKey"]).isEqualTo("logged-secret-value")
+                assertThat(logs)
+                    .contains("Resolved TestGeneratorExecutionOptions:")
+                    .contains("apiKey:")
+                    .contains("\"***\"")
+                    .doesNotContain("logged-secret-value")
+            } finally {
+                factoryLogger.level = previousLevel
+            }
+        }
+
+        @Test
+        @DisplayName("should serialize java.time values in prettyPrint as ISO-8601 strings")
+        fun shouldSerializeJavaTimeInPrettyPrint(@TempDir tempDir: Path) {
+            val options = TestGeneratorExecutionOptions(
+                specFile = "test.yaml",
+                outputDir = tempDir,
+                generatorId = "template",
+                generatorOptions = mapOf("generatedAt" to OffsetDateTime.parse("2023-12-25T10:15:00Z")),
+                testGenerationSettings = TestGenerationSettings(),
+                alwaysWriteTests = false,
+            )
+
+            val yaml = TestGeneratorExecutionOptionsFactory.prettyPrint(options)
+            assertThat(yaml)
+                .contains("generatedAt:")
+                .contains("2023-12-25T10:15:00Z")
         }
     }
 }

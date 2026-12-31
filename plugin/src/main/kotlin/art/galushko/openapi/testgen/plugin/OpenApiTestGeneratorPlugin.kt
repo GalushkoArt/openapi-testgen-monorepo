@@ -1,6 +1,5 @@
 package art.galushko.openapi.testgen.plugin
 
-import art.galushko.openapi.testgen.distribution.TestGenerationExecution
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.file.Directory
@@ -41,18 +40,7 @@ public class OpenApiTestGeneratorPlugin : Plugin<Project> {
 
             task.configFile.set(extension.configFile.map { projectDir.file(it) })
             task.specFile.set(extension.specFile)
-            task.outputDir.set(
-                extension.outputDir.orElse(
-                    task.configFile.map { configFile ->
-                        val configuredOutput = requireNotNull(
-                            TestGenerationExecution.loadConfig(configFile.asFile.toPath())?.outputDir,
-                        ) {
-                            "outputDir must be configured via overrides or config file"
-                        }
-                        projectDir.dir(configuredOutput)
-                    },
-                ),
-            )
+            task.outputDir.set(extension.outputDir.orElse(task.defaultOutputDirFromConfig()))
             task.generator.set(extension.generator)
             task.generatorOptions.set(extension.generatorOptions)
             task.alwaysWriteTests.set(extension.alwaysWriteTests)
@@ -156,6 +144,7 @@ public class OpenApiTestGeneratorPlugin : Plugin<Project> {
         target.errorMode.set(source.errorMode)
         target.includeValidCase.set(source.includeValidCase)
         target.maxErrors.set(source.maxErrors)
+        target.responseAssertion.set(source.responseAssertion)
         target.exampleValues.set(source.exampleValues)
         target.patternGeneration.set(source.patternGeneration)
     }

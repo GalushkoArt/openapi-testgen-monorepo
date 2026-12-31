@@ -1,69 +1,42 @@
 ---
-description: Complete catalog of built-in validation rules for OpenAPI test generation, including schema rules (array, boundary, enum, type, string, object, date), pattern module rules, and authentication rules. Covers rule registration, ordering, settings, and extension points.
+description: Catalog of built-in schema, pattern, and authentication validation rules with registration order, disabling syntax, and pattern transport-safety rules.
 ---
 
 # Rules
 
-## What rules generate
-Rules encode OpenAPI constraints and produce negative test inputs. The generator uses two kinds of
-rules:
-- `SchemaValidationRule` (and `SimpleSchemaValidationRule`): return `RuleValue` instances that
-  providers turn into `TestCase` objects.
-- `AuthValidationRule`: return full `TestCase` objects because auth changes span headers, cookies,
-  query params, and security metadata.
-
-The rule system is described in [architecture](../../concepts/architecture.md) and wired by
-`core/src/main/kotlin/art/galushko/openapi/testgen/generation/TestGeneratorConfigurer.kt`.
-
-For core entry points and extension context, see the [core module](../../modules/core.md).
-For rule interfaces and extension points, see the [Validation rules SPI](../spi.md#validation-rules).
-For user-facing configuration (ignore rules), see [ignore rules](../../how-to/configuration.md#ignore-rules).
-To target a subset of operations before generation, use [include operations](../../how-to/configuration.md#include-operations).
-For scenario-specific guides, see [negative testing](../../how-to/negative-testing.md).
-
-## RuleValue contract
-`RuleValue` is the output format for schema validation rules and is used to build test case names and invalid substitution values.
-For the canonical contract and helper methods (`buildDescription`, `grow`), see [Validation rules SPI - RuleValue](../spi.md#rulevalue).
+Rules encode OpenAPI constraints into negative test inputs. `SchemaValidationRule` returns `RuleValue` entries that providers turn into `TestCase` objects. `AuthValidationRule` returns complete `TestCase` objects with explicit 401 or 403 status codes.
 
 ## Registration and ordering
-- `ManualRuleRegistry` returns built-in rules plus any extra rules from `TestGenerationModule`.
-- Rule lists are sorted by fully qualified class name for deterministic ordering.
-- `BuiltInRules` creates lists sorted by rule name, but `ManualRuleRegistry` applies the final
-  class-name ordering.
-- `TestGeneratorConfigurer.getSchemaValidationRules` appends composed rules after simple rules in
-  this order: `ArrayItemSchemaValidationRule`, then `ObjectItemSchemaValidationRule`.
-- `TestGenerationSettings.ignoreSchemaValidationRules` and `ignoreAuthValidationRules` expect fully
-  qualified class names (e.g., `art.galushko.openapi.testgen.rules.schema.InvalidEnumValueSchemaValidationRule`).
-- Unknown class names in ignore settings are logged as warnings but do not cause failures.
-- Ignoring `DateSchemaValidationRule` or `DateTimeSchemaValidationRule` disables all date/date-time
-  variants because parameterized rules share a class (e.g., "Five Digit Year Date" and "Zero Month Date"
-  are both instances of `DateSchemaValidationRule`).
+
+`ManualRuleRegistry` combines `BuiltInRules` with extra rules from `TestGenerationModule` and sorts them by fully qualified class name (FQCN). `TestGeneratorConfigurer` appends composed rules after simple rules in fixed order: `ArrayItemSchemaValidationRule`, then `ObjectItemSchemaValidationRule`. Unknown names in ignore lists log a warning.
 
 ### Disable a rule by fully qualified class name
 
-To turn off a built-in rule, add its fully qualified class name to `ignoreSchemaValidationRules`
-(or `ignoreAuthValidationRules` for auth rules) in the YAML config file:
+Add the rule FQCN to `ignoreSchemaValidationRules` or `ignoreAuthValidationRules`. Parameterized date rules share one class (`DateSchemaValidationRule` or `DateTimeSchemaValidationRule`), so ignoring the class disables all of its date variants.
+
+YAML:
 
 ```yaml
 testGenerationSettings:
-    ignoreSchemaValidationRules:
-        - art.galushko.openapi.testgen.rules.schema.InvalidEnumValueSchemaValidationRule
-        - art.galushko.openapi.testgen.rules.schema.DateSchemaValidationRule
-    ignoreAuthValidationRules:
-        - art.galushko.openapi.testgen.rules.auth.InsufficientScopesAuthValidationRule
+  ignoreSchemaValidationRules:
+    - art.galushko.openapi.testgen.rules.schema.InvalidEnumValueSchemaValidationRule
+    - art.galushko.openapi.testgen.rules.schema.DateSchemaValidationRule
+  ignoreAuthValidationRules:
+    - art.galushko.openapi.testgen.rules.auth.InsufficientScopesAuthValidationRule
 ```
 
-The same setting via the CLI's list-append syntax:
+CLI:
 
 ```bash
 openapi-testgen \
   --spec-file openapi.yaml \
   --output-dir ./generated \
   --generator test-suite-writer \
+  --generator-option outputFileName=test-suites.json \
   --setting 'ignoreSchemaValidationRules[]=art.galushko.openapi.testgen.rules.schema.InvalidEnumValueSchemaValidationRule'
 ```
 
-And via the Gradle DSL:
+Gradle:
 
 ```kotlin
 openApiTestGenerator {
@@ -75,167 +48,81 @@ openApiTestGenerator {
 }
 ```
 
-To skip specific test cases (by operation and name) instead of a whole rule, use
-[ignore rules](../../how-to/configuration.md#ignore-rules).
-
-## Settings and budgets
-Rules interact with settings through the `TestGenerationContext`:
-- `overrideBasicTestData` supplies invalid primitives for schema and auth rules.
-- `validSecurityValues` supplies valid credentials for auth rule permutations.
-- `exampleValues` controls schema example generation for array/object/object-missing rules.
-- `maxSchemaCombinations` limits composed-schema expansion via `CombinationBudget`.
-- `maxMergedSchemaDepth` bounds composed schema merging in `SchemaMerger`.
-- `maxSchemaDepth` controls recursion for composed rules (array/object traversal).
-
 ## Built-in schema rules
 
-Array constraints:
-- `art.galushko.openapi.testgen.rules.schema.BelowMinItemsArraySchemaValidationRule` - arrays with
-  fewer items than `minItems`. See [Request Body Schema Tests](../../how-to/negative-testing.md#request-body-schema)
-  for an example with `minItems: 1`.
-- `art.galushko.openapi.testgen.rules.schema.AboveMaxItemsArraySchemaValidationRule` - arrays with
-  more items than `maxItems`.
-- `art.galushko.openapi.testgen.rules.schema.NonUniqueItemsArraySchemaValidationRule` - duplicate
-  items when `uniqueItems = true`.
+All simple rules below live in package `art.galushko.openapi.testgen.rules.schema`.
 
-Boundary constraints:
-- `art.galushko.openapi.testgen.rules.schema.OutOfMinimumBoundaryNumberSchemaValidationRule` - value
-  below `minimum` (or equal when `exclusiveMinimum = true`).
-- `art.galushko.openapi.testgen.rules.schema.OutOfMaximumBoundaryNumberSchemaValidationRule` - value
-  above `maximum` (or equal when `exclusiveMaximum = true`).
-- `art.galushko.openapi.testgen.rules.schema.MultipleOfBreakingSchemaValidationRule` - value that
-  violates `multipleOf`.
+| Class | Trigger | Emitted violation |
+|---|---|---|
+| `BelowMinItemsArraySchemaValidationRule` | `minItems` | Fewer items than `minItems`. |
+| `AboveMaxItemsArraySchemaValidationRule` | `maxItems` | More items than `maxItems` (skipped above `maxArrayItems`). |
+| `NonUniqueItemsArraySchemaValidationRule` | `uniqueItems: true` | Duplicate array items. |
+| `OutOfMinimumBoundaryNumberSchemaValidationRule` | `minimum`, `exclusiveMinimum` | Closest value below the bound that keeps the type and `multipleOf`. |
+| `OutOfMaximumBoundaryNumberSchemaValidationRule` | `maximum`, `exclusiveMaximum` | Closest value above the bound that keeps the type and `multipleOf`. |
+| `MultipleOfBreakingSchemaValidationRule` | `multipleOf` | Non-multiple inside bounds (skipped when none exists). |
+| `InvalidEnumValueSchemaValidationRule` | `enum` | Value outside enum set (`invalidEnumValue`). |
+| `InvalidTypeValidationRule` | `number`, `integer`, `boolean` | Wrong primitive type. |
+| `IntegerBreakingSchemaValidationRule` | `type: integer` | Decimal value (`nonIntegerValue`). |
+| `WrongInt32FormatSchemaValidationRule` | `format: int32` | Value outside 32-bit range (`outOfInt32RangeValue`). |
+| `WrongInt64FormatSchemaValidationRule` | `format: int64` | Value outside 64-bit range (`outOfInt64RangeValue`). |
+| `OutOfMinimumLengthStringSchemaValidationRule` | `minLength` | String shorter than `minLength`. |
+| `OutOfMaximumLengthStringSchemaValidationRule` | `maxLength` | String longer than `maxLength` (skipped above `maxStringLength`). |
+| `WrongEmailFormatSchemaValidationRule` | `format: email` | Malformed email (`invalidEmailValue`). |
+| `WrongUuidFormatSchemaValidationRule` | `format: uuid` | Malformed UUID (`invalidUuidValue`). |
+| `MissedRequiredObjectPropertiesSchemaValidationRule` | `required` | Omits one non-`readOnly` required property. |
+| `NullForRequiredPropertySchemaValidationRule` | `required` (non-nullable) | Sets one non-`readOnly` required property to `null`. |
+| `UnexpectedAdditionalPropertySchemaValidationRule` | `additionalProperties: false` | Adds undeclared property (`unexpectedAdditionalPropertyValue`). |
+| `DateSchemaValidationRule` | `format: date` | Six invalid date variants (3/5-digit year, month 00/13, day 00/32). |
+| `DateTimeSchemaValidationRule` | `format: date-time` | Nine invalid date-time variants (date variants plus hour 24, min 60, sec 61). |
 
-Enum constraints:
-- `art.galushko.openapi.testgen.rules.schema.InvalidEnumValueSchemaValidationRule` - value outside
-  the declared enum set.
+Notes on schema rules:
 
-Type/format constraints:
-- `art.galushko.openapi.testgen.rules.schema.InvalidTypeValidationRule` - wrong primitive type for
-  number/integer/boolean schemas.
-- `art.galushko.openapi.testgen.rules.schema.IntegerBreakingSchemaValidationRule` - decimal value
-  for integer schemas.
-- `art.galushko.openapi.testgen.rules.schema.WrongInt32FormatSchemaValidationRule` - out-of-range
-  int32 value.
-- `art.galushko.openapi.testgen.rules.schema.WrongInt64FormatSchemaValidationRule` - out-of-range
-  int64 value.
+- `Out Of Maximum Length String`, `Out Of Minimum Length String`, `Above Max Items Array`, and `Non Unique Items Array` skip and log `Boundary case unrepresentable` when the value would exceed `exampleValues.maxStringLength` or `maxArrayItems`.
+- Boundary rules support exclusive bounds in both spellings: 3.0 `exclusiveMinimum: true` next to `minimum`, and 3.1 numeric `exclusiveMinimum: 5`. The case then sends the bound itself when it keeps the type and `multipleOf`. A number without `multipleOf` moves by one from an inclusive bound.
+- `Above Max Items Array` keeps items unique when the array declares `uniqueItems: true` and the generator finds enough distinct values.
+- `readOnly` properties (declared directly, behind a `$ref`, or by an `allOf` conjunct) are skipped by `MissedRequiredObjectProperties`, `NullForRequiredProperty`, and `ObjectItem` rules.
+- `NullForRequiredProperty` skips properties marked nullable via 3.0 `nullable: true`, 3.1 `"null"` type, any `oneOf`/`anyOf` branch, or every `allOf` conjunct that constrains the type. Conjuncts with only documentation, limits such as `maxLength`, or a `not` of another type accept `null` and do not count. In 3.1 it also skips properties without any type and enums that list `null`. It never skips other properties whose own `type` excludes `"null"`.
 
-String constraints:
-- `art.galushko.openapi.testgen.rules.schema.OutOfMinimumLengthStringSchemaValidationRule` - string
-  shorter than `minLength`.
-- `art.galushko.openapi.testgen.rules.schema.OutOfMaximumLengthStringSchemaValidationRule` - string
-  longer than `maxLength`.
-- `art.galushko.openapi.testgen.rules.schema.WrongEmailFormatSchemaValidationRule` - invalid email
-  for `format = email`.
-- `art.galushko.openapi.testgen.rules.schema.WrongUuidFormatSchemaValidationRule` - invalid UUID for
-  `format = uuid`. See [Path Parameter Validation Tests](../../how-to/negative-testing.md#path-parameters)
-  for an example.
+Composed rules live in package `art.galushko.openapi.testgen.rules.composed`:
 
-Object constraints:
-- `art.galushko.openapi.testgen.rules.schema.MissedRequiredObjectPropertiesSchemaValidationRule` -
-  objects with one required property omitted. See [Request Body Schema Tests](../../how-to/negative-testing.md#request-body-schema)
-  for request body examples.
-- `art.galushko.openapi.testgen.rules.schema.NullForRequiredPropertySchemaValidationRule` - objects
-  with one required, non-nullable property set to `null` (`nullable: true` in 3.0 and `"null"` type
-  entries in 3.1 are skipped).
-- `art.galushko.openapi.testgen.rules.schema.UnexpectedAdditionalPropertySchemaValidationRule` -
-  objects carrying an undeclared property when the schema sets `additionalProperties: false`.
-
-Date format constraints (parameterized, all share a class):
-- `art.galushko.openapi.testgen.rules.schema.DateSchemaValidationRule`
-  - Rule names: "Five Digit Year Date", "Thirteen Month Date", "Thirty Second Day Date",
-    "Three Digit Year Date", "Zero Day Date", "Zero Month Date".
-
-Date-time format constraints (parameterized, all share a class):
-- `art.galushko.openapi.testgen.rules.schema.DateTimeSchemaValidationRule`
-  - Rule names: "Five Digit Year DateTime", "Sixty Minutes DateTime", "Sixty One Seconds DateTime",
-    "Thirteen Month DateTime", "Thirty Second Day DateTime", "Three Digit Year DateTime",
-    "Twenty Four Hour DateTime", "Zero Day DateTime", "Zero Month DateTime".
-
-Composed schema rules:
-- `art.galushko.openapi.testgen.rules.composed.ArrayItemSchemaValidationRule` - applies all schema
-  rules to array items and wraps the result in an array value.
-- `art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule` - applies all schema
-  rules to object properties and wraps the result in an object value.
-
-See [Request Body Schema Tests](../../how-to/negative-testing.md#request-body-schema) for examples
-of nested object and array validation in request bodies.
+| Class | Behavior |
+|---|---|
+| `ArrayItemSchemaValidationRule` | Applies all schema rules to flattened array item schemas. |
+| `ObjectItemSchemaValidationRule` | Applies all schema rules to non-`readOnly` object property schemas. |
 
 ## Pattern module rules
 
-The `pattern-support` module contributes additional rules when enabled (enabled by default in
-`distribution-bundle`). These rules require the regexp-gen library.
+Package: `art.galushko.openapi.testgen.pattern.support` (enabled by default in `distribution-bundle`).
 
-- `art.galushko.openapi.testgen.pattern.support.InvalidPatternSchemaValidationRule` - generates a
-  string that does NOT match the schema `pattern` regex. Applies to string schemas with a `pattern`
-  constraint. Rule name: "Invalid Pattern".
-  - **Example:** Path parameter with `pattern: '^[a-z0-9_]+$'` generates a test case with value `"AE."`.
-  - **See also:** [Path Parameter Validation Tests](../../how-to/negative-testing.md#path-parameters)
+- `InvalidPatternSchemaValidationRule` (rule name `Invalid Pattern`): generates a deterministic non-matching string for string schemas with `pattern`, using `pattern-value`. It prefers a value that headers, cookies, and paths all carry unchanged.
 
-!!! note "Library limitations"
-    The regexp-gen library has some limitations:
+Patterns without a transport-safe witness within `exampleValues.maxStringLength` log a message and skip:
 
-    - Negative lookahead/lookbehind not supported (`(?!...)`, `(?<!...)`)
-    - Word boundary assertions not supported (`\b`, `\B`)
-    - Backreferences not supported
-    - Some patterns may not produce non-matching strings (e.g., `.*`)
-
-    When generation fails, the rule logs an error and is skipped for that schema.
-
-See [pattern-support in the module catalog](../../modules/index.md#pattern-support) for configuration options.
+- Backreferences (`\1`, `\k<name>`), atomic groups, possessive quantifiers, and unpinned or nested multi-character lookarounds are unsupported. Top-level pinned lookarounds, `\b`/`\B`, and `\p{...}` Unicode properties are supported.
+- Universal patterns (such as `.*`) have no transport-safe non-matching witness.
+- Location filters reject unsafe witnesses:
+  - **Header.** Allows only printable ASCII (`0x20` to `0x7E`) and inner tabs, with no leading or trailing spaces or tabs (checked recursively inside array and object headers).
+  - **Cookie.** Allows only RFC 6265 `cookie-octet` characters and rejects arrays or objects because JSON contains `"`.
+  - **Path.** Rejects empty strings, `.`, `..`, control characters, `/`, `?`, `#`, `\`, `{`, and any JSON object (alone or nested in arrays, where nested `"` is also rejected).
+- The path filter validates the complete request path, so an `Invalid Pattern` case for any parameter or body is skipped if the valid baseline already carries an unsafe path value (such as `example: 'a{'` or an object path parameter). Cases from other rules stay unaffected.
+- Query parameters and request bodies allow non-ASCII witnesses such as `"à"` when the request path is safe.
 
 ## Built-in auth rules
 
-Auth rules return full `TestCase` objects and set expected status codes directly. These rules
-handle security headers (e.g., `Authorization`, `X-API-Key`) defined in `securitySchemes`.
+Package: `art.galushko.openapi.testgen.rules.auth`.
 
-!!! note "Security vs Non-Security Headers"
-    Security headers are defined in `components.securitySchemes` and handled by auth rules.
-    Non-security headers defined in operation `parameters` are handled by parameter providers.
-    See [Header Parameter Validation Tests](../../how-to/negative-testing.md#header-parameters).
+Every auth case starts from a credential-free baseline, fills the tested requirement with valid values (`A AND B` keeps B valid while mutating A), and drops any case still authorized by another OR alternative. Operations allowing anonymous access (`security: [{}]`) emit no auth cases.
 
-### AllSecurityMissedAuthValidationRule
+| Class | Status | Case name pattern | Condition |
+|---|---|---|---|
+| `AllSecurityMissedAuthValidationRule` | `401` | `No security values provided` | Security is required. |
+| `MissingSecurityValuesAuthValidationRule` | `401` | `Missing Authorization header security` / `Missing {name} API key security` (joined with ` and `) | Multiple schemes required together (AND). |
+| `InvalidSecurityValuesAuthValidationRule` | `401` | `Invalid Authorization header security` / `Invalid {name} API key security` (joined with ` and `) | Any security scheme is required. |
+| `InsufficientScopesAuthValidationRule` | `403` | `Missing [s1,s2] scopes of {scheme} in security` | Single Authorization-header OAuth2/OpenID scheme with configured `validSecurityValues["{scheme}[<remaining>]"]`. |
+| `IncorrectScopesAuthValidationRule` | `403` | `{scheme} security scheme has invalid scope` | Single Authorization-header OAuth2/OpenID scheme with scopes and configured `validSecurityValues["{scheme}[<invalidScope>]"]`. |
 
-Removes all security values from the request.
+## Related docs
 
-- **Test Case Name:** `No security values provided`
-- **Expected Status Code:** 401
-- **See also:** [Header Parameter Validation Tests](../../how-to/negative-testing.md#header-parameters)
-
-### MissingSecurityValuesAuthValidationRule
-
-Omits one or more schemes from a multi-scheme requirement (AND security).
-
-- **Test Case Pattern:** `Missing {scheme} header security` or `Missing {name} API key security`
-- **Expected Status Code:** 401
-- **Applies When:** Multiple security schemes are required together
-- **See also:** [Header Parameter Validation Tests](../../how-to/negative-testing.md#header-parameters)
-
-### InvalidSecurityValuesAuthValidationRule
-
-Supplies invalid auth values for each security scheme.
-
-- **Test Case Pattern:** `Invalid {scheme} header security` or `Invalid {name} API key security`
-- **Expected Status Code:** 401
-- **See also:** [Header Parameter Validation Tests](../../how-to/negative-testing.md#header-parameters)
-
-### InsufficientScopesAuthValidationRule
-
-Removes scopes from OAuth2/OpenID requirements.
-
-- **Test Case Pattern:** `Insufficient scopes for {scheme}`
-- **Expected Status Code:** 403
-- **Applies When:** OAuth2 or OpenID Connect scopes are required
-
-### IncorrectScopesAuthValidationRule
-
-Uses invalid scopes for OAuth2/OpenID requirements.
-
-- **Test Case Pattern:** `Incorrect scopes for {scheme}`
-- **Expected Status Code:** 403
-- **Applies When:** OAuth2 or OpenID Connect scopes are required
-
-## Extension points
-- Implement `SimpleSchemaValidationRule` or `AuthValidationRule` and return them from
-  `TestGenerationModule.extraSimpleSchemaRules` / `extraAuthRules`.
-- Provide a custom `RuleRegistry` if you need alternative ordering or rule sourcing.
+- [Core SPI](../spi.md#validation-rules)
+- [Extending the generator](../../how-to/extending.md#custom-validation-rules)
+- [Negative testing](../../how-to/negative-testing.md)

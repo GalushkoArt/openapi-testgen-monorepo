@@ -1,8 +1,10 @@
 package art.galushko.openapi.testgen.generator.template
 
+import art.galushko.openapi.testgen.model.ExpectedBodyKind
 import art.galushko.openapi.testgen.model.KeyValuePair
 import art.galushko.openapi.testgen.model.TestCase
 import art.galushko.openapi.testgen.model.TestSuite
+import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import io.qameta.allure.Description
 import io.qameta.allure.Epic
 import io.qameta.allure.Feature
@@ -380,6 +382,30 @@ class TemplateArtifactGeneratorTest {
         }
 
         @Test
+        @DisplayName("should flatten query params with JSON array values")
+        @Description("Verifies that an ArrayNode is sent like the list of its elements")
+        fun shouldFlattenQueryParamsWithArrayNodeValues(@TempDir tempDir: Path) {
+            val tags = JsonNodeFactory.instance.arrayNode().add("kotlin").add(2).addNull()
+            val testSuite = TestSuite(
+                path = "/search",
+                method = "GET",
+                operationName = "search",
+                testCases = listOf(
+                    TestCase(name = "Array node", method = "GET", path = "/search", expectedStatusCode = 200, queryParams = mapOf("tags" to tags))
+                ),
+            )
+
+            TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java")).generateTests(testSuite)
+
+            assertThat(tempDir.resolve("SearchTest.java").toFile().readLines().filter { "queryParam(" in it }.map { it.trim() })
+                .containsExactly(
+                    "requestSpec.queryParam(\"tags\", \"kotlin\");",
+                    "requestSpec.queryParam(\"tags\", \"2\");",
+                    "requestSpec.queryParam(\"tags\", \"\");",
+                )
+        }
+
+        @Test
         @DisplayName("should flatten query params with list values")
         @Description("Verifies that list query param values are flattened to multiple params")
         fun shouldFlattenQueryParamsWithListValues(@TempDir tempDir: Path) {
@@ -568,6 +594,7 @@ class TemplateArtifactGeneratorTest {
                 expectedStatusCode = 200,
                 expectedBody = mapOf("name" to "John"),
                 responseBodyMediaType = "application/xml",
+                expectedBodyKind = ExpectedBodyKind.ASSERTION,
             )
             val testSuite = TestSuite(
                 path = "/xml",
@@ -608,6 +635,7 @@ class TemplateArtifactGeneratorTest {
                 expectedStatusCode = 200,
                 expectedBody = "hello world",
                 responseBodyMediaType = "text/plain",
+                expectedBodyKind = ExpectedBodyKind.ASSERTION,
             )
             val testSuite = TestSuite(
                 path = "/plain",
@@ -813,6 +841,33 @@ class TemplateArtifactGeneratorTest {
                 assertThat(generatedFile).exists()
                 assertThat(generatedFile.readText()).contains("class CreateUserTest")
             }
+        }
+
+        @Test
+        @DisplayName("should still fail on class name collision when writeMode is SKIP_IF_EXISTS")
+        fun shouldDetectClassNameCollisionUnderSkipIfExists(@TempDir tempDir: Path) {
+            val existingFile = tempDir.resolve("GetUserTest.java").toFile()
+            existingFile.writeText("// Original content")
+
+            val generator = TemplateArtifactGenerator(
+                tempDir.toFile(),
+                mapOf(
+                    "templateSet" to "restassured-java",
+                    "writeMode" to "SKIP_IF_EXISTS",
+                )
+            )
+
+            val firstSuite = basicTestSuite.copy(operationName = "get-user", testCases = listOf(createMinimalTestCase()))
+            val collidingSuite = basicTestSuite.copy(operationName = "get_user", testCases = listOf(createMinimalTestCase()))
+
+            generator.generateTests(firstSuite)
+            assertThatThrownBy { generator.generateTests(collidingSuite) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage(
+                    "Output file collision: operations 'get-user' and 'get_user' both generate 'GetUserTest.java'. " +
+                        "Rename one operationId, or add {{className}} to outputFileNamePattern if it is missing there."
+                )
+            assertThat(existingFile.readText()).isEqualTo("// Original content")
         }
     }
 
@@ -1099,6 +1154,419 @@ class TemplateArtifactGeneratorTest {
                 assertThat(generatedFile).exists()
                 assertThat(generatedFile.readText()).contains("class CreateUserTest")
             }
+        }
+    }
+
+    @Nested
+    @Story("Request Rendering")
+    @DisplayName("Request rendering per parameter location")
+    inner class RequestRenderingTests {
+
+        private val fullCase = TestCase(
+            name = "Full Test Case",
+            method = "POST",
+            path = "/users/{userId}",
+            expectedStatusCode = 200,
+            headers = listOf(KeyValuePair("Authorization", "Bearer token123")),
+            pathParams = mapOf("userId" to "42"),
+            queryParams = mapOf("include" to "profile"),
+            cookie = listOf(KeyValuePair("session", "abc123")),
+            body = mapOf("name" to "John"),
+        )
+
+        @Test
+        @DisplayName("Java template renders headers, path, query and cookie parameters")
+        fun javaTemplateRendersEveryLocation(@TempDir tempDir: Path) {
+            TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java"))
+                .generateTests(basicTestSuite.copy(testCases = listOf(fullCase)))
+
+            val content = tempDir.resolve("CreateUserTest.java").toFile().readText()
+            assertThat(content).contains(
+                """        requestSpec.header("Authorization", "Bearer token123");""",
+                """        requestSpec.pathParam("userId", "42");""",
+                """        requestSpec.queryParam("include", "profile");""",
+                """        requestSpec.cookie("session", "abc123");""",
+            )
+        }
+
+        @Test
+        @DisplayName("Kotlin template renders headers, path, query and cookie parameters")
+        fun kotlinTemplateRendersEveryLocation(@TempDir tempDir: Path) {
+            TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-kotlin"))
+                .generateTests(basicTestSuite.copy(testCases = listOf(fullCase)))
+
+            val content = tempDir.resolve("CreateUserTest.kt").toFile().readText()
+            assertThat(content).contains(
+                """        requestSpec.header("Authorization", "Bearer token123")""",
+                """        requestSpec.pathParam("userId", "42")""",
+                """        requestSpec.queryParam("include", "profile")""",
+                """        requestSpec.cookie("session", "abc123")""",
+            )
+        }
+    }
+
+    @Nested
+    @Story("Naming")
+    @DisplayName("Unique method and class names")
+    inner class NamingTests {
+
+        @Test
+        @DisplayName("case names that collapse to the same identifier get numbered method names")
+        fun methodNamesAreUnique(@TempDir tempDir: Path) {
+            val suite = basicTestSuite.copy(
+                testCases = listOf(
+                    createMinimalTestCase().copy(name = "a-b"),
+                    createMinimalTestCase().copy(name = "a b", expectedStatusCode = 400),
+                )
+            )
+
+            TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java")).generateTests(suite)
+
+            val content = tempDir.resolve("CreateUserTest.java").toFile().readText()
+            assertThat(content).contains("public void aB()", "public void aB2()")
+        }
+
+        @Test
+        @DisplayName("operations that generate the same class name fail instead of overwriting each other")
+        fun classNameCollisionFails(@TempDir tempDir: Path) {
+            val generator = TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java"))
+            val first = basicTestSuite.copy(operationName = "get-user", testCases = listOf(createMinimalTestCase()))
+            val second = basicTestSuite.copy(operationName = "get_user", testCases = listOf(createMinimalTestCase()))
+
+            generator.generateTests(first)
+
+            assertThatThrownBy { generator.generateTests(second) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage(
+                    "Output file collision: operations 'get-user' and 'get_user' both generate 'GetUserTest.java'. " +
+                        "Rename one operationId, or add {{className}} to outputFileNamePattern if it is missing there."
+                )
+        }
+
+        @Test
+        @DisplayName("a class name collision inside one run is found before any file is written")
+        fun classNameCollisionWritesNothing(@TempDir tempDir: Path) {
+            val generator = TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java"))
+            val suites = listOf("list-users", "get-user", "get_user")
+                .map { basicTestSuite.copy(operationName = it, testCases = listOf(createMinimalTestCase())) }
+
+            assertThatThrownBy { generator.generateTests(suites) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage(
+                    "Output file collision: operations 'get-user' and 'get_user' both generate 'GetUserTest.java'. " +
+                        "Rename one operationId, or add {{className}} to outputFileNamePattern if it is missing there."
+                )
+            assertThat(tempDir).isEmptyDirectory()
+        }
+
+        @Test
+        @DisplayName("a file name pattern without the class name fails for more than one operation")
+        fun constantFileNameFailsForSeveralOperations(@TempDir tempDir: Path) {
+            val options = mapOf("templateSet" to "restassured-java", "outputFileNamePattern" to "Suite.java")
+            val suites = listOf("getUser", "listUsers")
+                .map { basicTestSuite.copy(operationName = it, testCases = listOf(createMinimalTestCase())) }
+
+            assertThatThrownBy { TemplateArtifactGenerator(tempDir.toFile(), options).generateTests(suites) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage(
+                    "Output file collision: operations 'getUser' and 'listUsers' both generate 'Suite.java'. " +
+                        "Rename one operationId, or add {{className}} to outputFileNamePattern if it is missing there."
+                )
+            assertThat(tempDir).isEmptyDirectory()
+
+            TemplateArtifactGenerator(tempDir.toFile(), options).generateTests(suites.take(1))
+            assertThat(tempDir.toFile().list()).containsExactly("Suite.java")
+        }
+
+        @Test
+        @DisplayName("two operations with one name in one run fail instead of overwriting each other")
+        fun sameOperationNameInOneRunFails(@TempDir tempDir: Path) {
+            val generator = TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java"))
+            val suites = listOf("/users", "/members")
+                .map { TestSuite(path = it, method = "GET", operationName = "getUser", testCases = listOf(createMinimalTestCase())) }
+
+            assertThatThrownBy { generator.generateTests(suites) }
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage(
+                    "Output file collision: two operations named 'getUser' both generate 'GetUserTest.java'. " +
+                        "Rename one operationId, or add {{className}} to outputFileNamePattern if it is missing there."
+                )
+            assertThat(tempDir).isEmptyDirectory()
+        }
+
+        @Test
+        @DisplayName("a later call may generate the same operation again")
+        fun sameOperationInSeparateCallsIsGeneratedAgain(@TempDir tempDir: Path) {
+            val generator = TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java"))
+            val output = tempDir.resolve("GetUserTest.java").toFile()
+
+            listOf("first run", "second run").forEach { caseName ->
+                generator.generateTests(
+                    basicTestSuite.copy(operationName = "getUser", testCases = listOf(createMinimalTestCase().copy(name = caseName)))
+                )
+                assertThat(output.readText()).contains("""@DisplayName("$caseName")""")
+            }
+        }
+    }
+
+    @Nested
+    @Story("Response Policy")
+    @DisplayName("Expected body kind")
+    inner class ResponsePolicyTests {
+
+        private fun caseWithBody(kind: ExpectedBodyKind) = TestCase(
+            name = "Get status",
+            method = "GET",
+            path = "/status",
+            expectedStatusCode = 200,
+            expectedBody = mapOf("status" to "ok"),
+            responseBodyMediaType = "application/json",
+            expectedBodyKind = kind,
+        )
+
+        @Test
+        @DisplayName("an EXAMPLE body is rendered as a comment and never asserted")
+        fun exampleBodyIsNotAsserted(@TempDir tempDir: Path) {
+            TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java"))
+                .generateTests(basicTestSuite.copy(testCases = listOf(caseWithBody(ExpectedBodyKind.EXAMPLE))))
+
+            val content = tempDir.resolve("CreateUserTest.java").toFile().readText()
+            assertThat(content).contains(
+                """        // Expected response body example (not asserted; set responseAssertion=EXACT to assert it): {"status":"ok"}"""
+            )
+            assertThat(content).doesNotContain("assertExpectedJsonBody(expectedBodyJson")
+            assertThat(content).contains("response.then().statusCode(200);")
+        }
+
+        @Test
+        @DisplayName("an ASSERTION body is compared as JSON")
+        fun assertionBodyIsAsserted(@TempDir tempDir: Path) {
+            TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java"))
+                .generateTests(basicTestSuite.copy(testCases = listOf(caseWithBody(ExpectedBodyKind.ASSERTION))))
+
+            val content = tempDir.resolve("CreateUserTest.java").toFile().readText()
+            assertThat(content).contains("""        String expectedBodyJson = "{\"status\":\"ok\"}";""")
+            assertThat(content).contains("        assertExpectedJsonBody(expectedBodyJson, responseBody);")
+            assertThat(content).doesNotContain("Expected response body example")
+        }
+    }
+
+    @Nested
+    @Story("Disabled Cases")
+    @DisplayName("Unsupported rendering plans")
+    inner class DisabledCaseTests {
+
+        @Test
+        @DisplayName("a structured non-JSON request body is emitted as a @Disabled test with the reason")
+        fun structuredNonJsonBodyIsDisabled(@TempDir tempDir: Path) {
+            val testCase = TestCase(
+                name = "Xml body",
+                method = "POST",
+                path = "/users",
+                expectedStatusCode = 201,
+                body = mapOf("name" to "John"),
+                requestBodyMediaType = "application/xml",
+            )
+
+            TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java"))
+                .generateTests(basicTestSuite.copy(testCases = listOf(testCase)))
+
+            val content = tempDir.resolve("CreateUserTest.java").toFile().readText()
+            assertThat(content).contains(
+                """    @Disabled("Request body for media type 'application/xml' needs manual serialization; see the TODO in the method body")"""
+            )
+            assertThat(content).contains("import org.junit.jupiter.api.Disabled;")
+        }
+
+        @Test
+        @DisplayName("a scalar non-JSON request body stays enabled")
+        fun scalarNonJsonBodyStaysEnabled(@TempDir tempDir: Path) {
+            val testCase = TestCase(
+                name = "Text body",
+                method = "POST",
+                path = "/users",
+                expectedStatusCode = 201,
+                body = "hello",
+                requestBodyMediaType = "text/plain",
+            )
+
+            TemplateArtifactGenerator(tempDir.toFile(), mapOf("templateSet" to "restassured-java"))
+                .generateTests(basicTestSuite.copy(testCases = listOf(testCase)))
+
+            val content = tempDir.resolve("CreateUserTest.java").toFile().readText()
+            assertThat(content).doesNotContain("@Disabled(")
+            assertThat(content).contains("""        String requestBody = "hello";""")
+        }
+    }
+
+    @Nested
+    @Story("Spring Boot 4 and Jackson 3")
+    @DisplayName("Spring Boot 4 and Jackson 3 template variable rendering")
+    inner class SpringBoot4AndJackson3Tests {
+
+        @Test
+        @DisplayName("restassured-java with springBootVersion=4 renders Jackson 3 JsonMapper and SpringBootTest")
+        fun javaSpringBoot4Rendering(@TempDir tempDir: Path) {
+            val options = mapOf(
+                "templateSet" to "restassured-java",
+                "templateVariables" to mapOf(
+                    "package" to "com.example.boot4",
+                    "baseUrl" to "http://localhost:8080/v1",
+                    "springBootVersion" to "4",
+                ),
+            )
+
+            TemplateArtifactGenerator(tempDir.toFile(), options).generateTests(basicTestSuite)
+
+            val content = tempDir.resolve("CreateUserTest.java").toFile().readText()
+            assertThat(content).contains(
+                "import tools.jackson.core.JacksonException;",
+                "import tools.jackson.databind.JsonNode;",
+                "import tools.jackson.databind.json.JsonMapper;",
+                "import org.springframework.boot.test.context.SpringBootTest;",
+                "import org.springframework.beans.factory.annotation.Autowired;",
+                "@SpringBootTest(",
+                "    @Autowired\n    private JsonMapper objectMapper;",
+                "        } catch (JacksonException e) {",
+                "        } catch (JacksonException ignored) {",
+                "            Assertions.assertEquals(expectedNode.asString(), responseBody);",
+            )
+            assertThat(content).doesNotContain(
+                "com.fasterxml.jackson",
+                "JsonProcessingException",
+                "expectedNode.asText()",
+            )
+        }
+
+        @Test
+        @DisplayName("restassured-kotlin with springBootVersion=4 renders Jackson 3 JsonMapper and SpringBootTest")
+        fun kotlinSpringBoot4Rendering(@TempDir tempDir: Path) {
+            val options = mapOf(
+                "templateSet" to "restassured-kotlin",
+                "templateVariables" to mapOf(
+                    "package" to "com.example.boot4",
+                    "baseUrl" to "http://localhost:8080/v1",
+                    "springBootVersion" to 4,
+                ),
+            )
+
+            TemplateArtifactGenerator(tempDir.toFile(), options).generateTests(basicTestSuite)
+
+            val content = tempDir.resolve("CreateUserTest.kt").toFile().readText()
+            assertThat(content).contains(
+                "import tools.jackson.core.JacksonException",
+                "import tools.jackson.databind.json.JsonMapper",
+                "import org.springframework.boot.test.context.SpringBootTest",
+                "import org.springframework.beans.factory.annotation.Autowired",
+                "@SpringBootTest(",
+                "    @Autowired\n    lateinit var objectMapper: JsonMapper",
+                "        } catch (e: JacksonException) {",
+                "            expectedNode.isValueNode -> Assertions.assertEquals(expectedNode.asString(), responseBody)",
+            )
+            assertThat(content).doesNotContain(
+                "com.fasterxml.jackson",
+                "JsonProcessingException",
+                "expectedNode.asText()",
+            )
+        }
+
+        @Test
+        @DisplayName("standalone jacksonVersion=3 uses JsonMapper.builder().build() without SpringBootTest")
+        fun standaloneJackson3Rendering(@TempDir tempDir: Path) {
+            val javaDir = tempDir.resolve("java").toFile().apply { mkdirs() }
+            val kotlinDir = tempDir.resolve("kotlin").toFile().apply { mkdirs() }
+
+            TemplateArtifactGenerator(
+                javaDir,
+                mapOf(
+                    "templateSet" to "restassured-java",
+                    "templateVariables" to mapOf("baseUrl" to "http://localhost:8080", "jacksonVersion" to 3),
+                ),
+            ).generateTests(basicTestSuite)
+            TemplateArtifactGenerator(
+                kotlinDir,
+                mapOf(
+                    "templateSet" to "restassured-kotlin",
+                    "templateVariables" to mapOf("baseUrl" to "http://localhost:8080", "jacksonVersion" to "3"),
+                ),
+            ).generateTests(basicTestSuite)
+
+            val javaContent = javaDir.resolve("CreateUserTest.java").readText()
+            assertThat(javaContent).contains("private JsonMapper objectMapper = JsonMapper.builder().build();")
+            assertThat(javaContent).doesNotContain("@SpringBootTest", "@Autowired", "com.fasterxml.jackson")
+
+            val kotlinContent = kotlinDir.resolve("CreateUserTest.kt").readText()
+            assertThat(kotlinContent).contains("val objectMapper = JsonMapper.builder().build()")
+            assertThat(kotlinContent).doesNotContain("@SpringBootTest", "@Autowired", "com.fasterxml.jackson")
+        }
+
+        @Test
+        @DisplayName("springBootVersion=4 with jacksonVersion=2 keeps Jackson 2 ObjectMapper and SpringBootTest")
+        fun springBoot4WithJackson2Override(@TempDir tempDir: Path) {
+            val options = mapOf(
+                "templateSet" to "restassured-java",
+                "templateVariables" to mapOf(
+                    "baseUrl" to "http://localhost:8080",
+                    "springBootVersion" to "4",
+                    "jacksonVersion" to "2",
+                ),
+            )
+
+            TemplateArtifactGenerator(tempDir.toFile(), options).generateTests(basicTestSuite)
+
+            val content = tempDir.resolve("CreateUserTest.java").toFile().readText()
+            assertThat(content).contains(
+                "import com.fasterxml.jackson.databind.ObjectMapper;",
+                "@SpringBootTest(",
+                "    @Autowired\n    private ObjectMapper objectMapper;",
+            )
+            assertThat(content).doesNotContain("tools.jackson")
+        }
+
+        @Test
+        @DisplayName("springBootTest='false' string disables SpringBootTest annotations")
+        fun springBootTestFalseStringDisablesSpringBoot(@TempDir tempDir: Path) {
+            val options = mapOf(
+                "templateSet" to "restassured-java",
+                "templateVariables" to mapOf(
+                    "baseUrl" to "http://localhost:8080",
+                    "springBootTest" to "false",
+                ),
+            )
+
+            TemplateArtifactGenerator(tempDir.toFile(), options).generateTests(basicTestSuite)
+
+            val content = tempDir.resolve("CreateUserTest.java").toFile().readText()
+            assertThat(content).contains("private ObjectMapper objectMapper = new ObjectMapper();")
+            assertThat(content).doesNotContain("@SpringBootTest", "@Autowired")
+        }
+
+        @Test
+        @DisplayName("multiline response example and quoted media type are sanitized to compile cleanly")
+        fun multilineResponseExampleAndQuotedMediaTypeAreSanitized(@TempDir tempDir: Path) {
+            val suite = basicTestSuite.copy(
+                testCases = listOf(
+                    createMinimalTestCase().copy(
+                        name = "Multiline Example",
+                        body = mapOf("k" to "v"),
+                        requestBodyMediaType = "multipart/form-data; boundary=\"abc\"",
+                        expectedBody = "line1\nline2\r\n\\u000aInjected",
+                        responseBodyMediaType = "text/plain",
+                    )
+                )
+            )
+            val generator = TemplateArtifactGenerator(
+                tempDir.toFile(),
+                mapOf("templateSet" to "restassured-java"),
+            )
+
+            generator.generateTests(suite)
+
+            val content = tempDir.resolve("CreateUserTest.java").toFile().readText()
+            assertThat(content).contains("line1\\nline2\\r\\n\\\\u000aInjected")
+            assertThat(content).doesNotContain("\nline2")
+            assertThat(content).contains("""requestSpec.header("Content-Type", "multipart/form-data; boundary=\"abc\"");""")
+            assertThat(content).doesNotContain("&quot;")
         }
     }
 

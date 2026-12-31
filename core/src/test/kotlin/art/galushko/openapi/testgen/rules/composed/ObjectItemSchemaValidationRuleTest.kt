@@ -79,6 +79,11 @@ class ObjectItemSchemaValidationRuleTest : ValidationRuleTest() {
             )
         ),
         Arguments.of(
+            "Object schema that allows one property: the mutated property replaces the optional one of the example",
+            ObjectSchema().addProperty("a", StringSchema()).addProperty("b", StringSchema().minLength(3)).minProperties(1).maxProperties(1),
+            sequenceOf(RuleValue(ArrayDeque(listOf("Object Property b ", "Out Of Minimum Length String")), mapOf("b" to "aa")))
+        ),
+        Arguments.of(
             "Non-object schema",
             StringSchema().example("value"),
             emptySequence<Any>()
@@ -143,5 +148,23 @@ class ObjectItemSchemaValidationRuleTest : ValidationRuleTest() {
                 Schema<Any>().apply { this.description = description },
             )
         )
+
+    @Test
+    @DisplayName("readOnly properties are not mutated because they are not part of a request")
+    fun readOnlyPropertiesAreNotMutated() {
+        val schema = ObjectSchema().properties(
+            mapOf(
+                "id" to StringSchema().example("42").readOnly(true)._enum(listOf("42")),
+                "etag" to Schema<Any>().allOf(listOf(StringSchema()._enum(listOf("v1")), Schema<Any>().readOnly(true))),
+                "name" to StringSchema().example("n")._enum(listOf("n")),
+            )
+        )
+
+        val result = step("Call apply") { rule.apply(schema, createTestContext(createBasicTestCase(), Operation(), OpenAPI())).toList() }
+
+        assertThat(result).isNotEmpty
+        assertThat(result.map { it.buildDescription() }).allMatch { it.startsWith("Object Property name ") }
+        assertThat(result.map { it.value }).allMatch { (it as Map<*, *>).keys == setOf("name") }
+    }
 }
 

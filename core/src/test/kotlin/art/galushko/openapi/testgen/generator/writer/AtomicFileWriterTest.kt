@@ -77,4 +77,30 @@ class AtomicFileWriterTest {
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessage("Output file must have a parent directory: no-parent.txt")
     }
+
+    @Test
+    @DisplayName("should support long output filenames near 255-byte filesystem limit")
+    fun shouldSupportLongOutputFilenames(@TempDir tempDir: Path) {
+        val longName = "a".repeat(245) + ".json"
+        val outFile = tempDir.resolve(longName).toFile()
+
+        AtomicFileWriter.write(outFile) { tmpFile -> tmpFile.writeText("{\"ok\":true}") }
+
+        assertThat(outFile.readText()).isEqualTo("{\"ok\":true}")
+    }
+
+    @Test
+    @DisplayName("should clean up only its own reserved temp file when callback fails")
+    fun shouldCleanUpOnlyOwnTempFileOnFailure(@TempDir tempDir: Path) {
+        val existingSibling = tempDir.resolve(".unrelated.tmp").toFile()
+        existingSibling.writeText("keep-me")
+        val outFile = tempDir.resolve("target.txt").toFile()
+
+        assertThatThrownBy {
+            AtomicFileWriter.write(outFile) { _ -> throw IllegalStateException("boom") }
+        }.isInstanceOf(IllegalStateException::class.java)
+
+        assertThat(existingSibling.readText()).isEqualTo("keep-me")
+        assertThat(tempDir.toFile().listFiles()?.map { it.name }).containsExactly(".unrelated.tmp")
+    }
 }

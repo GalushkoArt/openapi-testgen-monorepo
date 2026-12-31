@@ -1,5 +1,5 @@
 ---
-description: Entry point for OpenAPI Test Generator documentation. Start here for installation, quick starts, task guides, concepts, samples, and contributor docs.
+description: Entry point for OpenAPI Test Generator documentation covering quick starts, task guides, concepts, references, modules, samples, and contributor guides.
 ---
 
 # OpenAPI Test Generator
@@ -7,18 +7,21 @@ description: Entry point for OpenAPI Test Generator documentation. Start here fo
 ![openapi-testgen wordmark](assets/wordmark.svg#only-light){ width="360" }
 ![openapi-testgen wordmark](assets/wordmark-dark.svg#only-dark){ width="360" }
 
-Deterministic negative and positive test generation from OpenAPI and Swagger specs. The project ships a CLI, a Gradle plugin, and a set of reusable Kotlin modules for generation, value providers, and artifact output.
+OpenAPI Test Generator creates deterministic negative (4xx) and optional baseline positive (2xx) tests from OpenAPI 3.0, OpenAPI 3.1, and Swagger 2.0 specs. It ships as a CLI, a Gradle plugin, and Kotlin/JVM libraries.
 
-Generated tests validate **infrastructure-level behavior** defined by your OpenAPI contract: parameter validation, request-body constraints, and security enforcement. They do **not** replace business-logic tests.
+Generated tests check API contract enforcement: parameter validation, request-body constraints, and security requirements. They do not test business logic.
 
 ## Start here
 
-- **New to the tool?** Go to [Getting started](getting-started/index.md).
-- **Need install details or platform notes?** See [Installation](getting-started/installation.md).
-- **Trying to solve a specific problem?** Use [Configuration](how-to/configuration.md), [Generators](how-to/generators.md), [Negative testing](how-to/negative-testing.md), [Positive testing](how-to/positive-testing.md), or [Troubleshooting](how-to/troubleshooting.md).
-- **Need exact keys, defaults, or SPI contracts?** Start with [Distribution settings](reference/distribution-settings.md), [CLI reference](reference/cli.md), [Gradle plugin reference](reference/gradle-plugin.md), and [SPI](reference/spi.md).
-- **Checking spec compatibility?** See [Supported specifications](reference/supported-specifications.md).
-- **Want runnable examples?** Browse [Samples](samples/index.md).
-- **Working on the codebase?** See [Modules](modules/index.md), [Development setup](contributing/development-setup.md), and [Publishing artifacts](contributing/publishing.md).
-- **Looking for release history?** See the [Changelog](changelog/CHANGELOG.md).
-
+| Goal | Page |
+|---|---|
+| Run your first generation | [Quick start](getting-started/index.md) |
+| Install the CLI or Gradle plugin | [Installation](getting-started/installation.md) |
+| Configure filters, credentials, and generators | [Configuration](how-to/configuration.md), [Generators](how-to/generators.md) |
+| Inspect negative and positive test coverage | [Negative testing](how-to/negative-testing.md), [Positive testing](how-to/positive-testing.md) |
+| Look up exact error messages | [Troubleshooting](how-to/troubleshooting.md) |
+| Check keys, defaults, flags, and SPI contracts | [Distribution settings](reference/distribution-settings.md), [CLI](reference/cli.md), [Gradle plugin](reference/gradle-plugin.md), [SPI](reference/spi.md) |
+| Check OpenAPI and Swagger support | [Supported specifications](reference/supported-specifications.md) |
+| Run working Spring Boot examples | [Samples overview](samples/index.md) |
+| Embed modules or contribute | [Modules overview](modules/index.md), [Development setup](contributing/development-setup.md) |
+| Read release history | [Changelog](changelog/CHANGELOG.md) |

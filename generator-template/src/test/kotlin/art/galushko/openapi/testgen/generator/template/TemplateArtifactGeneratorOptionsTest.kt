@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.util.stream.Stream
 
 @Epic("Generator")
@@ -279,12 +280,13 @@ class TemplateArtifactGeneratorOptionsTest {
             assertThat(options.outputFileExtension).isEqualTo("txt")
         }
 
-        @Test
-        @DisplayName("should parse valid writeMode enum")
+        @ParameterizedTest
+        @ValueSource(strings = ["SKIP_IF_EXISTS", "skip_if_exists"])
+        @DisplayName("should parse valid writeMode enum ignoring case")
         @Description("Verifies that valid writeMode string is parsed correctly")
-        fun shouldParseValidWriteMode() {
+        fun shouldParseValidWriteMode(writeMode: String) {
             val options = transformAndValidateTemplateOptions(
-                mapOf("writeMode" to "SKIP_IF_EXISTS")
+                mapOf("writeMode" to writeMode)
             )
 
             assertThat(options.writeMode).isEqualTo(WriteMode.SKIP_IF_EXISTS)
@@ -301,6 +303,20 @@ class TemplateArtifactGeneratorOptionsTest {
             }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("Invalid 'writeMode' option")
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(
+            strings = [
+                "templateSet", "classTemplatePath", "customTemplateDir", "outputFileExtension", "outputFileNamePattern", "writeMode", "fileHeaderComment",
+            ]
+        )
+        @DisplayName("should reject a value that is not a string")
+        @Description("Verifies that a wrongly typed option is reported instead of being replaced by its default")
+        fun shouldRejectNonStringOption(option: String) {
+            assertThatThrownBy { transformAndValidateTemplateOptions(mapOf(option to listOf("value"))) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage("Invalid '$option' option: '[value]'. Expected string.")
         }
 
         @Test
@@ -353,6 +369,119 @@ class TemplateArtifactGeneratorOptionsTest {
             )
 
             assertThat(options.outputFileNamePattern).isEqualTo("Test{{className}}.{{outputFileExtension}}")
+        }
+    }
+
+    @Test
+    @DisplayName("should reject unknown option keys")
+    fun shouldRejectUnknownOptionKeys() {
+        assertThatThrownBy { transformAndValidateTemplateOptions(mapOf("templateSet" to "restassured-java", "templateVariable" to mapOf("x" to 1))) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessage(
+                "Unknown generatorOptions for template generator: [templateVariable]. Known options: " +
+                    "[classTemplatePath, customTemplateDir, fileHeaderComment, outputFileExtension, outputFileNamePattern, " +
+                    "templateSet, templateVariables, writeMode]"
+            )
+    }
+
+    @Nested
+    @Story("Framework Version Resolution")
+    @DisplayName("Spring Boot and Jackson templateVariables resolution")
+    inner class FrameworkVersionResolutionTests {
+
+        fun frameworkCombinationProvider(): Stream<Arguments> = Stream.of(
+            Arguments.of("defaults", emptyMap<String, Any?>(), false, false),
+            Arguments.of("springBootTest boolean true", mapOf("springBootTest" to true), true, false),
+            Arguments.of("springBootTest string true", mapOf("springBootTest" to "true"), true, false),
+            Arguments.of("springBootTest string false", mapOf("springBootTest" to "false"), false, false),
+            Arguments.of("springBootTest empty string", mapOf("springBootTest" to ""), false, false),
+            Arguments.of("springBootVersion 3 implies Spring Boot with Jackson 2", mapOf("springBootVersion" to 3), true, false),
+            Arguments.of("springBootVersion 3.5.16 string", mapOf("springBootVersion" to "3.5.16"), true, false),
+            Arguments.of("springBootVersion 4 implies Spring Boot with Jackson 3", mapOf("springBootVersion" to 4), true, true),
+            Arguments.of("springBootVersion 4.2 double", mapOf("springBootVersion" to 4.2), true, true),
+            Arguments.of("springBootVersion 4.2.1 string", mapOf("springBootVersion" to "4.2.1"), true, true),
+            Arguments.of(
+                "springBootVersion 4 with explicit springBootTest false disables Spring Boot but keeps Jackson 3",
+                mapOf("springBootVersion" to "4", "springBootTest" to false),
+                false,
+                true,
+            ),
+            Arguments.of(
+                "springBootVersion 4 with jacksonVersion 2 override keeps Jackson 2",
+                mapOf("springBootVersion" to 4, "jacksonVersion" to 2),
+                true,
+                false,
+            ),
+            Arguments.of("standalone jacksonVersion 3", mapOf("jacksonVersion" to "3.1.9"), false, true),
+            Arguments.of("springBootVersion 3 with jacksonVersion 3 override", mapOf("springBootVersion" to "3", "jacksonVersion" to "3"), true, true),
+        )
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("frameworkCombinationProvider")
+        @DisplayName("should resolve springBootTest and useJackson3 flags")
+        fun shouldResolveFrameworkFlags(
+            scenario: String,
+            templateVariables: Map<String, Any?>,
+            expectedSpringBootTest: Boolean,
+            expectedUseJackson3: Boolean,
+        ) {
+            val options = transformAndValidateTemplateOptions(mapOf("templateVariables" to templateVariables))
+
+            assertThat(options.springBootTest).isEqualTo(expectedSpringBootTest)
+            assertThat(options.useJackson3).isEqualTo(expectedUseJackson3)
+        }
+
+        fun invalidFrameworkVariableProvider(): Stream<Arguments> = Stream.of(
+            Arguments.of(
+                "springBootVersion 2",
+                mapOf("springBootVersion" to 2),
+                "Unsupported 'springBootVersion' template variable: '2'. Supported major versions: 3, 4.",
+            ),
+            Arguments.of(
+                "springBootVersion non-numeric",
+                mapOf("springBootVersion" to "4.x"),
+                "Unsupported 'springBootVersion' template variable: '4.x'. Supported major versions: 3, 4.",
+            ),
+            Arguments.of(
+                "springBootVersion boolean",
+                mapOf("springBootVersion" to true),
+                "Unsupported 'springBootVersion' template variable: 'true'. Supported major versions: 3, 4.",
+            ),
+            Arguments.of(
+                "jacksonVersion 4",
+                mapOf("jacksonVersion" to "4"),
+                "Unsupported 'jacksonVersion' template variable: '4'. Supported major versions: 2, 3.",
+            ),
+            Arguments.of(
+                "jacksonVersion boolean",
+                mapOf("jacksonVersion" to false),
+                "Unsupported 'jacksonVersion' template variable: 'false'. Supported major versions: 2, 3.",
+            ),
+            Arguments.of(
+                "springBootTest non-boolean string",
+                mapOf("springBootTest" to "yes"),
+                "Invalid 'springBootTest' template variable: 'yes'. Expected boolean ('true' or 'false').",
+            ),
+            Arguments.of(
+                "springBootTest integer",
+                mapOf("springBootTest" to 1),
+                "Invalid 'springBootTest' template variable: '1'. Expected boolean ('true' or 'false').",
+            ),
+        )
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("invalidFrameworkVariableProvider")
+        @DisplayName("should fail fast on invalid framework templateVariables")
+        fun shouldFailFastOnInvalidFrameworkVariables(
+            scenario: String,
+            templateVariables: Map<String, Any?>,
+            expectedMessage: String,
+        ) {
+            assertThatThrownBy {
+                transformAndValidateTemplateOptions(mapOf("templateVariables" to templateVariables))
+            }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage(expectedMessage)
         }
     }
 }

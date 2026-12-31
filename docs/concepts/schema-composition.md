@@ -1,165 +1,58 @@
 ---
-description: How the generator handles OpenAPI schema composition keywords (allOf, anyOf, oneOf), including merge behavior, test case generation strategies, cycle detection, and budget controls for composed schemas.
+description: How OpenAPI Test Generator merges allOf schemas, skips constraints declared only inside multi-branch oneOf and anyOf schemas, detects cycles, and enforces composition budgets.
 ---
 
 # Schema composition
 
-OpenAPI supports schema composition through `allOf`, `anyOf`, and `oneOf` keywords. This page explains how the test generator processes composed schemas and
-generates test cases for them.
+OpenAPI composes schemas with `allOf`, `anyOf`, and `oneOf`.
 
-## Composition keywords
-
-| Keyword | OpenAPI Semantics                                      | How Generator Handles It                           |
-|---------|--------------------------------------------------------|----------------------------------------------------|
-| `allOf` | Instance must validate against **all** listed schemas  | Merges all subschemas into a single unified schema |
-| `anyOf` | Instance must validate against **at least one** schema | Generates test cases for each subschema variant    |
-| `oneOf` | Instance must validate against **exactly one** schema  | Generates test cases for each subschema variant    |
+| Keyword | OpenAPI semantics | Negative generation behavior |
+|---|---|---|
+| `allOf` | Instance must satisfy every subschema. | Merges parent and all subschemas, then mutates the merged schema. |
+| `anyOf` | Instance must satisfy at least one subschema. | Multi-branch constraints are skipped; only whole-schema constraints mutate. |
+| `oneOf` | Instance must satisfy exactly one subschema. | Multi-branch constraints are skipped; only whole-schema constraints mutate. |
 
 ## SchemaMerger
 
-The `SchemaMerger` component (in `example-value` module) handles schema composition by flattening composed schemas into a single merged schema for validation
-and value generation.
+`SchemaMerger` (in `example-value`) flattens composed schemas with meet semantics:
 
-### Merge behavior
+- Properties declared in several subschemas merge recursively under the same rules.
+- `required` lists combine by union.
+- Numeric and length bounds keep the tightest constraint; `multipleOf` combines via least common multiple.
+- `enum` values intersect.
+- Parent scalar constraints, `title`, `deprecated`, `discriminator`, `default`, and `example` are preserved.
 
-When merging schemas:
+For `allOf`, the generator flattens all conjuncts and applies validation rules to the unified schema.
 
-- **Properties**: Merged recursively; later schemas override earlier ones
-- **Required fields**: Combined (union of all required arrays)
-- **Constraints**: Tightest bounds win (e.g., higher `minLength`, lower `maxLength`)
-- **Type**: Must be compatible across all subschemas
-- **Enums**: Intersection of allowed values
+## anyOf and oneOf schemas
 
-### Example
+A value that violates one `anyOf` or `oneOf` branch can still satisfy another branch, causing false 4xx expectations against a compliant API. To avoid false failures, negative-case generation:
 
-Given this composed schema:
+1. Strips multi-branch `oneOf` and `anyOf` (at the schema root and inside `allOf` conjuncts) via `SchemaMerger.withoutUnionBranches`.
+2. Mutates only constraints that apply to the whole schema (the parent keywords plus merged `allOf`).
+3. Applies object mutations to an object that satisfies the first branch, so missing branch properties do not hide the mutation.
+4. Logs `Not generated: unsupported composition at <location> of operation <id>` at INFO level.
 
-```yaml
-components:
-    schemas:
-        Pet:
-            allOf:
-                -   $ref: '#/components/schemas/Animal'
-                -   type: object
-                    properties:
-                        name:
-                            type: string
-                            minLength: 1
-                    required:
-                        - name
-        Animal:
-            type: object
-            properties:
-                species:
-                    type: string
-            required:
-                - species
-```
+Nested schemas evaluate at their own level. A `oneOf` property gets no branch-derived negatives, while sibling properties still mutate. A single-branch `oneOf` or `anyOf` acts as a conjunction and merges like `allOf`. Baseline valid values pick the first branch that is not `{type: "null"}` via `SchemaMerger.mergeWithSubSchemas`.
 
-SchemaMerger produces a flattened schema equivalent to:
+## Budgets and cycle detection
 
-```yaml
-type: object
-properties:
-    species:
-        type: string
-    name:
-        type: string
-        minLength: 1
-required:
-    - species
-    - name
-```
-
-## Test case generation for compositions
-
-### allOf schemas
-
-For `allOf` compositions, the generator:
-
-1. Merges all subschemas into a unified schema
-2. Applies validation rules to the merged schema
-3. Generates negative test cases for constraint violations
-
-Since `allOf` requires all constraints to be satisfied, only the merged schema's rules are tested.
-
-### anyOf and oneOf schemas
-
-For `anyOf` and `oneOf` compositions, the generator:
-
-1. Identifies each subschema variant
-2. Generates test cases for each variant's validation rules
-3. Produces test cases that violate each variant's specific constraints
-
-This can produce more test cases because each variant's unique constraints are tested.
-
-## Budget controls for composition
-
-Composed schemas can lead to combinatorial explosion. Two budget settings control this:
-
-| Setting                 | Description                                           |
-|-------------------------|-------------------------------------------------------|
-| `maxMergedSchemaDepth`  | Maximum recursion depth when merging composed schemas |
-| `maxSchemaCombinations` | Maximum schema combinations per parameter/property    |
-
-Defaults are documented in [Distribution settings](../reference/distribution-settings.md#budget-controls).
-
-### When budgets are exceeded
-
-When a budget limit is reached:
-
-- Generation for that schema/property stops
-- A `GenerationError` is recorded with context (operation, field path, limit type)
-- Other schemas in the same operation continue processing (unless using `FAIL_FAST` mode)
-
-### Configuration
-
-```yaml
-testGenerationSettings:
-    maxMergedSchemaDepth: 75      # Increase for deeply nested compositions
-    maxSchemaCombinations: 200    # Increase for complex anyOf/oneOf
-```
-
-See [Budget controls](architecture.md#budget-controls) for more details on tuning these limits.
-
-## Cycle detection
-
-Composed schemas can contain circular references (e.g., a schema that references itself through `allOf`). The generator handles cycles through:
-
-- **Schema reference tracking**: `visitedSchemaRefs` tracks `$ref` paths during traversal
-- **Structural hashing**: `SchemaStructureHasher` detects structurally equivalent schemas
-- **Depth limiting**: `maxSchemaDepth` prevents infinite recursion
-
-When a cycle is detected, the generator stops traversal for that path and continues with other properties.
+- `maxMergedSchemaDepth` (default `50`) stops deeper composed-schema merging without throwing.
+- `maxSchemaDepth` (default `50`) stops deeper validation recursion without throwing.
+- `maxSchemaCombinations` (default `100`) caps combinations across one operation via `CombinationBudget`, charged before materializing Cartesian products; overruns record a `GenerationError`.
+- Cycle detection (`TestGenerationContext.withVisitedSchema`) tracks `$ref` history (`visitedSchemaRefs`) and schema-instance identity along the active traversal path. Structurally identical sibling schemas (such as `to`, `cc`, and `bcc`) are not treated as cycles.
 
 ## Limitations
 
-### Unsupported patterns
+- **Multi-branch `oneOf` and `anyOf` (including `discriminator` polymorphism).** Branch-only constraints produce no negative cases until whole-schema candidate validation is added.
+- **Conditional and dependent schemas (`if`, `then`, `else`, `dependentRequired`, `dependentSchemas`).** Not supported.
+- **Overlapping `oneOf` branches.** The baseline satisfies the first branch but is not checked against the others, so it can match more than one.
+- **Empty `enum` intersections in `allOf`.** Dropped rather than failing schema validation.
 
-Some complex composition patterns may not generate complete test coverage:
-
-- **Discriminator-based polymorphism**: The generator processes subschemas but may not generate tests for all discriminator values
-- **Conditional schemas (if/then/else)**: Not currently supported
-- **Complex nested compositions**: Deep nesting of `anyOf` inside `oneOf` may hit budget limits
-
-### Best practices
-
-For optimal test generation with composed schemas:
-
-1. **Keep compositions shallow**: Prefer flat schemas over deeply nested compositions
-2. **Use `allOf` for inheritance**: Simpler merge semantics produce more predictable tests
-3. **Limit `anyOf`/`oneOf` variants**: Each variant multiplies test cases
-4. **Use ignore rules**: Skip problematic paths if generation budgets are exceeded
-
-```yaml
-testGenerationSettings:
-    ignoreTestCases:
-        "/complex-endpoint":
-            "POST": "*"  # Skip tests for endpoints with complex compositions
-```
+Keep compositions shallow, prefer `allOf` for shared constraints, and declare common bounds on the parent schema so whole-schema rules cover them.
 
 ## Related docs
 
-- [Budget controls](architecture.md#budget-controls) - Tuning composition limits
-- [Architecture](architecture.md) - SchemaMerger in the value generation stack
-- [Error handling](error-handling.md) - How budget violations are reported
+- [Architecture](architecture.md#budget-controls)
+- [Distribution settings](../reference/distribution-settings.md#budget-controls)
+- [Error handling](error-handling.md)

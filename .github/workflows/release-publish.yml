@@ -35,7 +35,7 @@ permissions:
 
 env:
   JAVA_VERSION: '21'
-  NODE_VERSION: '20'
+  NODE_VERSION: '24'
   RELEASE_VERSION: ${{ inputs.version }}
   RELEASE_CANDIDATE_RUN_ID: ${{ inputs.release_candidate_run_id }}
 
@@ -50,9 +50,10 @@ jobs:
             echo "Release publication must be dispatched from main so the tag lands on a mainline commit (got $GITHUB_REF)." >&2
             exit 1
           fi
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Validate release metadata
         run: ./scripts/release-preflight.sh "$RELEASE_VERSION" --skip-gradle
       - name: Verify release-candidate run
@@ -110,12 +111,16 @@ jobs:
     runs-on: ubuntu-latest
     environment: release
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
       - run: chmod +x ./gradlew
       - name: Upload all modules to the Central Portal
         run: ./gradlew publishAllToMavenCentral
@@ -137,12 +142,16 @@ jobs:
     runs-on: ubuntu-latest
     environment: release
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
       - run: chmod +x ./gradlew
       - name: Verify Maven Central publication
         run: |
@@ -164,12 +173,14 @@ jobs:
     runs-on: ubuntu-latest
     environment: release
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           registry-url: https://registry.npmjs.org
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: npm-tarballs-${{ inputs.version }}
           path: tarballs
@@ -190,13 +201,15 @@ jobs:
       actions: write
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+          # `git push` of the release tag below uses these credentials.
+          persist-credentials: true
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: github-release-assets-${{ inputs.version }}
           path: release-assets

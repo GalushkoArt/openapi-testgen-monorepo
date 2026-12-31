@@ -294,6 +294,35 @@ class MissingSecurityValuesAuthValidationRuleTest {
         assertThat(testCases).`as`("Test cases stream should contain expected test cases").containsExactlyInAnyOrderElementsOf(expected)
     }
 
+    @Test
+    @DisplayName("apply should drop partial credentials that satisfy another OR alternative")
+    @Description("With (api_key AND basic) OR api_key, sending only the api_key is authorized by the second alternative and is not a negative case")
+    fun applyShouldDropSubsetsAuthorizedByOtherAlternative() {
+        val openAPI = openApiWithSchemes(
+            mapOf(
+                "api_key" to apiKeyScheme(SecurityScheme.In.HEADER),
+                "basic" to SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("basic"),
+            )
+        )
+        val operation = operationWithSecurity(requirement("api_key", "basic"), requirement("api_key"))
+
+        val testCases = step("Call apply") { rule.apply(createTestContext(createBasicTestCase(), operation, openAPI)).toList() }
+
+        assertThat(testCases.map { it.name }).containsExactly("Missing X-API-Key API key security")
+        assertThat(testCases.single().headers).containsExactly(AUTHORIZATION_HEADER with "<valid_basic_placeholder>")
+    }
+
+    @Test
+    @DisplayName("decide should return false when an empty requirement allows anonymous access")
+    fun decideShouldReturnFalseWhenAnonymousAllowed() {
+        val openAPI = openApiWithSchemes(
+            mapOf("api_key" to apiKeyScheme(SecurityScheme.In.HEADER), "basic" to SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("basic"))
+        )
+        val operation = operationWithSecurity(requirement("api_key", "basic"), SecurityRequirement())
+
+        assertThat(rule.decide(createTestContext(createBasicTestCase(), operation, openAPI))).isFalse()
+    }
+
     private fun operationWithSecurity(vararg req: SecurityRequirement): Operation {
         return Operation().security(req.toList())
     }

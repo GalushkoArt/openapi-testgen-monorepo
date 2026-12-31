@@ -15,13 +15,22 @@ import java.time.format.DateTimeFormatter
 public class DateValueProvider(
     public val startDateString: String = DEFAULT_START_DATE_STRING
 ) : SchemaValueProvider {
+    private val startDate: LocalDate by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        LocalDate.parse(startDateString)
+    }
+
+    private val baselineValue: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        startDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
+    }
+
     override fun provide(schema: Schema<*>, variationIndex: Int): Any? {
-        if (!isString(schema) || schema.format != FormatConsts.DATE) {
+        if (schema.format != FormatConsts.DATE || !isString(schema)) {
             return null
         }
-        return LocalDate.parse(startDateString)
-            .plusDays(variationIndex.toLong())
-            .format(DateTimeFormatter.ISO_LOCAL_DATE)
+        if (variationIndex == 0) {
+            return baselineValue
+        }
+        return startDate.plusDays(variationIndex.toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
     }
 
     public companion object {

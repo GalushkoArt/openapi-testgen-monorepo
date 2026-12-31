@@ -2,12 +2,10 @@ package art.galushko.openapi.testgen.example.generator.internal
 
 import art.galushko.openapi.testgen.example.generator.SchemaExampleValueGeneratorOptions
 import io.swagger.v3.oas.models.OpenAPI
+import io.swagger.v3.oas.models.media.Schema
 
 /**
- * Internal context object that encapsulates traversal state during example generation.
- *
- * Reduces method parameter lists by grouping related parameters into a single context object.
- * This context is passed through recursive calls during schema traversal.
+ * Traversal state that is passed through the recursive calls of example generation.
  *
  * @property name the parameter or property name (used in error messages)
  * @property openAPI the OpenAPI specification for resolving references
@@ -15,6 +13,8 @@ import io.swagger.v3.oas.models.OpenAPI
  * @property visitedRefs mutable set tracking visited $ref paths to detect circular references
  * @property variationIndex index used to generate varied values (for unique items, etc.)
  * @property options configuration options controlling generation behavior
+ * @property addedOptional schemas of the enclosing optional properties that were added only to reach `minProperties`
+ * @property addedValueLimit limit shared by all values inside the outermost of [addedOptional]
  */
 internal data class ExampleGenerationContext(
     val name: String,
@@ -23,48 +23,23 @@ internal data class ExampleGenerationContext(
     val depth: Int = 0,
     val visitedRefs: MutableSet<String> = mutableSetOf(),
     val variationIndex: Int = 0,
+    val addedOptional: List<Schema<*>> = emptyList(),
+    val addedValueLimit: AddedValueLimit? = null,
 ) {
-    /**
-     * Checks if further descent into a schema is allowed based on depth limits and circular reference detection.
-     *
-     * @return true if descent is allowed, false otherwise
-     */
-    fun isDepthAllowed(): Boolean {
-        return depth <= options.maxExampleDepth
-    }
+    fun isDepthAllowed(): Boolean = depth <= options.maxExampleDepth
 
-    /**
-     * Creates a new context for descending into a nested schema.
-     *
-     * @param newName optional new name for the nested context (defaults to current name)
-     * @return a new context with incremented depth
-     */
-    fun descend(newName: String = name): ExampleGenerationContext =
-        copy(name = newName, depth = depth + 1)
+    fun descend(): ExampleGenerationContext = copy(depth = depth + 1)
 
-    /**
-     * Creates a new context with a specific variation index.
-     *
-     * @param newVariationIndex the new variation index to use
-     * @return a new context with the updated variation index
-     */
-    fun withVariation(newVariationIndex: Int): ExampleGenerationContext =
-        copy(variationIndex = newVariationIndex)
-
-    /**
-     * Registers a $ref as visited for circular reference detection.
-     *
-     * @param ref the $ref path to register
-     */
+    /** Registers a `$ref` as visited for circular reference detection. */
     fun registerVisited(ref: String?) {
         ref?.let { visitedRefs.add(it) }
     }
 
-    /**
-     * Creates a copy of visitedRefs to use in parallel traversal paths.
-     *
-     * @return a new context with a copied visitedRefs set
-     */
-    fun copyVisitedRefs(): ExampleGenerationContext =
-        copy(visitedRefs = visitedRefs.toMutableSet())
+    /** Context of a property, which must not see the references visited by its siblings. */
+    fun descendWithCopiedVisitedRefs(newName: String): ExampleGenerationContext =
+        copy(name = newName, depth = depth + 1, visitedRefs = visitedRefs.toMutableSet())
+
+    /** Context of an array item, which must not see the references visited by its siblings. */
+    fun copyVisitedRefsWithVariation(newVariationIndex: Int): ExampleGenerationContext =
+        copy(visitedRefs = visitedRefs.toMutableSet(), variationIndex = newVariationIndex)
 }

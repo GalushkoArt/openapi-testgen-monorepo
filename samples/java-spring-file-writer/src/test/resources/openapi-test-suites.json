@@ -947,7 +947,7 @@
                     "other" : { }
                 },
                 "body" : {
-                    "email" : "invalid.email@example",
+                    "email" : "invalid.email.example.com",
                     "name" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
                 },
                 "requestBodyMediaType" : null,

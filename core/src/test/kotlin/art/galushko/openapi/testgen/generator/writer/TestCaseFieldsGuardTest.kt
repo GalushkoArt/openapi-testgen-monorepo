@@ -9,13 +9,12 @@ import org.junit.jupiter.api.Test
 class TestCaseFieldsGuardTest {
 
     /**
-     * TestSuiteWriter.mergeCasePreservingFields dispatches on string field names that must
-     * mirror the TestCase model. This guard fails when TestCase gains, loses, or renames a
-     * field so the merge logic (and the `protectedTestCaseFields` option docs) get updated
-     * together with the model.
+     * overwriteCase in TestSuiteMerge.kt and VALID_TEST_CASE_FIELDS list the fields of the TestCase model.
+     * This guard fails when TestCase gains, loses, or renames a field so that they (and the
+     * `protectedTestCaseFields` option docs) get updated together with the model.
      */
     @Test
-    @DisplayName("mergeCasePreservingFields must cover every TestCase constructor field")
+    @DisplayName("overwriteCase must cover every TestCase constructor field")
     fun mergeFieldsMustMirrorTestCase() {
         val primaryConstructor = TestCase::class.java.constructors
             .filter { !it.isSynthetic }
@@ -26,7 +25,7 @@ class TestCaseFieldsGuardTest {
 
         assertThat(fieldNames)
             .withFailMessage(
-                "TestCase fields changed: %s. Update TestSuiteWriter.mergeCasePreservingFields " +
+                "TestCase fields changed: %s. Update overwriteCase in TestSuiteMerge.kt, VALID_TEST_CASE_FIELDS " +
                     "and the protectedTestCaseFields documentation, then adjust this guard.",
                 fieldNames,
             )
@@ -46,6 +45,7 @@ class TestCaseFieldsGuardTest {
                 "needToComplete",
                 "expectedStatusCode",
                 "rule",
+                "expectedBodyKind",
             )
     }
 }

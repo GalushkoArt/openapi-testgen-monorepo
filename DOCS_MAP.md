@@ -1,14 +1,12 @@
-# Documentation Map
+# Documentation map
 
-Maps documentation pages to `mkdocs.yml` navigation. Keep in sync when adding/moving/renaming pages.
+Maps documentation pages to `mkdocs.yml` navigation. Keep in sync when adding, moving, or renaming pages.
 
-Keep entries lightweight: path + one-line purpose (no multi-paragraph content summaries).
-
-Run `python3 skills/project-docs/scripts/sync_docs_map.py --check` to verify sync status.
+Run `.gradle/docs-python/bin/python3 skills/project-docs/scripts/sync_docs_map.py --check` to verify sync status.
 
 ---
 
-## Repository Documentation (Outside MkDocs)
+## Repository documentation (outside MkDocs)
 
 | File | Purpose |
 |------|---------|
@@ -36,8 +34,10 @@ Run `python3 skills/project-docs/scripts/sync_docs_map.py --check` to verify syn
 | File | Purpose |
 |------|---------|
 | `samples/java-spring-file-writer/README.md` | JSON/YAML test suite generation |
-| `samples/java-spring-rest-assured/README.md` | Java RestAssured tests |
-| `samples/kotlin-spring-rest-assured/README.md` | Kotlin RestAssured tests |
+| `samples/java-spring-rest-assured/README.md` | Java RestAssured tests (Spring Boot 3) |
+| `samples/kotlin-spring-rest-assured/README.md` | Kotlin RestAssured and custom templates (Spring Boot 3) |
+| `samples/java-spring-boot-4-rest-assured/README.md` | Java RestAssured tests (Spring Boot 4, JUnit 6, Jackson 3) |
+| `samples/kotlin-spring-boot-4-rest-assured/README.md` | Kotlin RestAssured tests (Spring Boot 4, JUnit 6, Jackson 3) |
 
 ---
 
@@ -45,72 +45,74 @@ Run `python3 skills/project-docs/scripts/sync_docs_map.py --check` to verify syn
 
 ### Home
 
-- `docs/index.md` - Entry point for OpenAPI Test Generator documentation. Start here for installation, quick starts, task guides, concepts, samples, and contributor docs.
+- `docs/index.md` - Entry point for OpenAPI Test Generator documentation covering quick starts, task guides, concepts, references, modules, samples, and contributor guides.
 
 ### Getting Started
 
-- `docs/getting-started/index.md` - Quick-start guide for generating your first OpenAPI-derived tests with the CLI or Gradle plugin, including what the generated output looks like.
-- `docs/getting-started/installation.md` - Install the OpenAPI Test Generator CLI or Gradle plugin. Covers npm, GitHub releases, JVM/native distributions, platform notes, and source builds.
-- `docs/getting-started/gradle-integration.md` - Minimal Gradle plugin setup for wiring OpenAPI-generated tests into a build, with notes on automatic wiring and manual-only mode.
-- `docs/getting-started/end-to-end-workflow.md` - Complete tutorial from writing a small OpenAPI spec to generating JSON test suites, generating executable RestAssured tests, and running them locally and in CI.
+- `docs/getting-started/index.md` - Quick start for generating your first OpenAPI-derived test suites with the CLI or Gradle plugin, plus sample output.
+- `docs/getting-started/installation.md` - Install OpenAPI Test Generator via npm, GitHub Releases, Gradle Plugin Portal, or source builds, with platform compatibility and JVM launcher notes.
+- `docs/getting-started/gradle-integration.md` - Minimal Gradle plugin setup to wire OpenAPI-generated test classes or JSON/YAML suites into a Java or Kotlin build.
+- `docs/getting-started/end-to-end-workflow.md` - Step-by-step tutorial creating an OpenAPI spec, generating and inspecting JSON suites, generating executable RestAssured tests via Gradle, and running them in CI.
 
 ### Samples
 
-- `docs/samples/index.md` - Overview of sample projects demonstrating OpenAPI Test Generator integration with different generators, languages, and configurations including Spring Boot, RestAssured, and data-driven testing approaches.
-- `docs/samples/java-spring-file-writer.md` - Demonstrates the test-suite-writer generator for outputting test suites as JSON or YAML files. Shows MERGE mode for preserving manual edits and protected fields when regenerating.
-- `docs/samples/java-spring-rest-assured.md` - Demonstrates the template generator with RestAssured to produce executable Java test classes. Shows automatic build integration, template variables, and multiple generation tasks.
-- `docs/samples/kotlin-spring-rest-assured.md` - Demonstrates the template generator with Kotlin and custom Mustache templates for full control over generated test code. Includes three generation tasks with different configurations.
+- `docs/samples/index.md` - Runnable Spring Boot sample projects covering test-suite-writer JSON/YAML suites, RestAssured Java/Kotlin templates, custom Mustache templates, and Spring Boot 4 with JUnit 6.
+- `docs/samples/java-spring-file-writer.md` - Sample using test-suite-writer to emit JSON and YAML suites with MERGE mode, protected fields, and a data-driven JUnit runner.
+- `docs/samples/java-spring-rest-assured.md` - Sample using the built-in restassured-java template set on Spring Boot 3 with automatic source-set wiring and a secondary YAML config task.
+- `docs/samples/kotlin-spring-rest-assured.md` - Sample using the built-in restassured-kotlin template set and custom Mustache templates on Spring Boot 3 with three Gradle generation tasks.
+- `docs/samples/java-spring-boot-4-rest-assured.md` - Sample running built-in restassured-java tests on Spring Boot 4, JUnit 6, Jackson 3, and RestAssured 7 using springBootVersion=4.
+- `docs/samples/kotlin-spring-boot-4-rest-assured.md` - Sample running built-in restassured-kotlin tests on Spring Boot 4, JUnit 6, Jackson 3, and RestAssured 7 using springBootVersion=4.
 
 ### How-to
 
-- `docs/how-to/configuration.md` - Configure test generation using YAML config files, CLI flags, and Gradle DSL. Covers operation filtering, ignore rules, security values, and positive testing.
-- `docs/how-to/negative-testing.md` - Generate negative test cases that verify your API rejects invalid input. Covers path, query, header, and request body validation with OpenAPI examples, generated output, and filtering options.
-- `docs/how-to/positive-testing.md` - Generate a baseline positive (2xx) test case per operation with includeValidCase. Covers enabling it via YAML, CLI, and Gradle, how the valid case is built, security and example-value prerequisites, generated output, and limitations.
-- `docs/how-to/generators.md` - Configure built-in generators (template and test-suite-writer), create custom Mustache templates, and integrate with RestAssured and Spring Boot.
-- `docs/how-to/extending.md` - Extend the test generator with custom validation rules, test case providers, artifact generators, and modules. Includes complete Kotlin examples, registration patterns, and debugging tips.
-- `docs/how-to/ci-cd.md` - GitHub Actions and GitLab CI workflow examples, job patterns for splitting generation and tests, caching, artifact retention, and environment-specific overrides.
-- `docs/how-to/troubleshooting.md` - Symptom-indexed solutions for generation errors, unexpected output, Gradle-specific issues, and CLI/npm platform problems. Headings quote the exact error messages so you can search for what you see.
-- `docs/how-to/faq.md` - Frequently asked questions about OpenAPI Test Generator - installation, Gradle and CLI usage, security values, filtering, positive tests, customization, budgets, and running generated tests.
+- `docs/how-to/configuration.md` - Task guide for configuring YAML files, operation targeting with includeOperations, exclusions with ignoreTestCases, and security credentials across CLI and Gradle.
+- `docs/how-to/negative-testing.md` - Guide to generated negative (4xx) test cases across path, query, header, request body, and authentication inputs, with OpenAPI snippets and JSON output excerpts.
+- `docs/how-to/positive-testing.md` - Generate one baseline positive (2xx) test case per operation with includeValidCase, covering setup, request assembly, credentials, TODO notes, and limits.
+- `docs/how-to/generators.md` - Configure the built-in template and test-suite-writer generators, write custom Mustache templates, and integrate with RestAssured and Spring Boot 3 or 4.
+- `docs/how-to/extending.md` - Extend OpenAPI Test Generator with custom validation rules, artifact generators, modules, and providers using deterministic, reflection-free wiring.
+- `docs/how-to/ci-cd.md` - Run OpenAPI test generation in CI pipelines using Gradle or the CLI, including split generation/test jobs, secret overrides, caching, and exit codes.
+- `docs/how-to/troubleshooting.md` - Symptom-indexed troubleshooting guide quoting exact error messages for generation errors, unexpected output, Gradle behavior, and CLI/npm platform issues.
+- `docs/how-to/faq.md` - Short answers to common questions about installing, configuring, filtering, customizing, and running tests generated by OpenAPI Test Generator.
 
 ### Concepts
 
-- `docs/concepts/architecture.md` - System architecture including module dependencies, data flow, provider-rule model, budget controls, determinism guarantees, and extension points. The primary reference for understanding how the generator is structured.
-- `docs/concepts/schema-composition.md` - How the generator handles OpenAPI schema composition keywords (allOf, anyOf, oneOf), including merge behavior, test case generation strategies, cycle detection, and budget controls for composed schemas.
-- `docs/concepts/error-handling.md` - Error handling strategy using explicit result types (Outcome, GenerationReport) to support best-effort behavior without hiding failures. Covers error modes, error aggregation, and the alwaysWriteTests option.
-- `docs/concepts/glossary.md` - Definitions of key terms and concepts used throughout the documentation, including providers, rules, outcomes, budgets, and core data types.
+- `docs/concepts/architecture.md` - System architecture covering layered module dependencies, generation data flow, provider-rule design, budgets, schema processing, and determinism.
+- `docs/concepts/schema-composition.md` - How OpenAPI Test Generator merges allOf schemas, skips constraints declared only inside multi-branch oneOf and anyOf schemas, detects cycles, and enforces composition budgets.
+- `docs/concepts/error-handling.md` - Explicit error handling with Outcome, GenerationReport, ErrorMode, operation-level error boundaries, and alwaysWriteTests semantics.
+- `docs/concepts/glossary.md` - Short definitions of core terms used across OpenAPI Test Generator documentation, including providers, rules, outcomes, budgets, and model types.
 
 ### Reference
 
 #### Catalogs
 
-- `docs/reference/catalogs/rules-catalog.md` - Complete catalog of built-in validation rules for OpenAPI test generation, including schema rules (array, boundary, enum, type, string, object, date), pattern module rules, and authentication rules. Covers rule registration, ordering, settings, and extension points.
-- `docs/reference/catalogs/providers-catalog.md` - Reference catalog listing all built-in providers with their execution order, expected status codes, budget settings, and extension points.
+- `docs/reference/catalogs/rules-catalog.md` - Catalog of built-in schema, pattern, and authentication validation rules with registration order, disabling syntax, and pattern transport-safety rules.
+- `docs/reference/catalogs/providers-catalog.md` - Catalog of built-in test case providers covering execution order, parameter and body schema resolution, status codes, filtering, and budget handling.
 
-- `docs/reference/distribution-settings.md` - Comprehensive settings reference shared by CLI and Gradle plugin. Covers budget controls, security configuration, include/ignore filters, example value providers, and module settings.
-- `docs/reference/supported-specifications.md` - Supported OpenAPI and Swagger specification versions, normalization behavior, and known compatibility limits for generation.
-- `docs/reference/model.md` - Reference for the model module's core data types - TestCase, TestSuite, SecurityValues, KeyValuePair, and error handling types (Outcome, GenerationError, GenerationReport, BudgetExceededException).
-- `docs/reference/spi.md` - Core SPI (Service Provider Interface) for extending the generator with custom validation rules, test providers, generators, and value providers. Includes interface definitions, registration, and implementation checklist.
-- `docs/reference/api.md` - Entry point for the Dokka-generated API reference published under this site for all public modules.
-- `docs/reference/cli.md` - Command-line interface reference for openapi-testgen. Covers options, nested flag syntax, usage examples, and CI integration patterns.
-- `docs/reference/gradle-plugin.md` - Gradle plugin reference for OpenAPI Test Generator. Documents extension properties, testGenerationSettings DSL, task registration, and automatic source set wiring.
+- `docs/reference/distribution-settings.md` - Shared settings reference for the CLI and Gradle plugin, covering top-level options, budgets, filters, security values, example values, override keys, pattern options, and parser limits.
+- `docs/reference/supported-specifications.md` - Supported OpenAPI 3.0, OpenAPI 3.1, and Swagger 2.0 specification versions, Swagger 2.0 normalization mapping, and generation limits.
+- `docs/reference/model.md` - Reference for the model module's data types (TestCase, TestSuite, SecurityValues, KeyValuePair) and error types (Outcome, GenerationReport, BudgetExceededException).
+- `docs/reference/spi.md` - Core SPI reference defining extension interfaces for validation rules, test providers, artifact generators, and schema value providers.
+- `docs/reference/api.md` - Entry point for Dokka-generated HTML API reference docs across all public modules.
+- `docs/reference/cli.md` - Command-line interface reference for openapi-testgen covering flags, nested key syntax, separators, JVM tuning, and exit codes.
+- `docs/reference/gradle-plugin.md` - Gradle plugin reference covering compatibility, extension fields, testGenerationSettings and parserSettings DSLs, task registration, and automatic test wiring.
 
 ### Modules
 
-- `docs/modules/index.md` - Module catalog for the OpenAPI Test Generator composite build, covering the dependency flow, thin-module responsibilities, and links to the remaining deep-dive module pages.
-- `docs/modules/core.md` - The core module is the generation engine that parses OpenAPI specifications, builds test suites using providers and rules, enforces budget controls, and produces artifacts through generators. It provides the TestGenerationEngine facade and built-in test-suite-writer generator.
-- `docs/modules/example-value.md` - The example-value module generates example values from OpenAPI schemas, extracts response examples with media-type negotiation, and merges composed schemas. It owns the SchemaValueProvider SPI and offers a Java-friendly API with presets, withers, and SAM-convertible interfaces.
-- `docs/modules/pattern-value.md` - The pattern-value module generates string values from OpenAPI schema regex patterns using the Cornutum regexp-gen library. It implements the SchemaValueProvider SPI from example-value and has no dependency on core.
-- `docs/modules/pattern-support.md` - The pattern-support module bridges pattern-value into the core engine, contributing the `pattern` schema value provider, the InvalidPattern negative rule, and the patternGeneration settings extractor. Covers wiring, configuration ownership, and manual embedding.
-- `docs/modules/generator-template.md` - The generator-template module contributes the Mustache-based `template` generator that renders test suites as Java or Kotlin source files. Covers the module's role, template resolution, output naming, write modes, and how embedders enable it.
-- `docs/modules/distribution-bundle.md` - The distribution-bundle module is the shared product layer used by CLI and Gradle plugin. It bundles core, pattern-support, and generator-template modules, providing TestGenerationRunner as a high-level API for test generation execution.
+- `docs/modules/index.md` - Module catalog for the OpenAPI Test Generator Gradle composite build, covering dependency direction and responsibilities for all nine modules.
+- `docs/modules/core.md` - Core generation engine module covering package layout, TestGenerationEngine entry points, determinism, budgets, and extension SPIs.
+- `docs/modules/example-value.md` - Standalone example-value module for schema-derived value generation, OpenAPI example normalization, response example extraction, schema merging, and the SchemaValueProvider SPI.
+- `docs/modules/pattern-value.md` - Standalone OpenAPI regex value module built on the deregex library, implementing SchemaValueProvider without a core dependency.
+- `docs/modules/pattern-support.md` - Integration module bridging pattern-value into core with the pattern value provider, InvalidPatternSchemaValidationRule, and patternGeneration settings extractor.
+- `docs/modules/generator-template.md` - Module contributing the Mustache-based template generator for Java, Kotlin, and custom source-file test output.
+- `docs/modules/distribution-bundle.md` - Bundles core, generator-template, and pattern-support and provides TestGenerationRunner for CLI, Gradle plugin, and JVM embedding.
 
 ### Contributing
 
-- `docs/contributing/development-setup.md` - Setup guide for contributors including project structure, convention plugins, build commands, code style, testing conventions, and native image considerations.
-- `docs/contributing/documentation-guide.md` - Guide for writing and maintaining project documentation using MkDocs. Covers frontmatter requirements, Diataxis structure, local preview, style guidelines, and contribution workflow.
-- `docs/contributing/publishing.md` - Publish library modules to Maven Central, the Gradle plugin to the Plugin Portal, and npm artifacts, including the release checklist and troubleshooting guidance.
-- `docs/contributing/npm-publishing.md` - Publish CLI packages to npm including the main JAR-based package and platform-specific native binaries. Covers build scripts, version management, and CI integration.
+- `docs/contributing/development-setup.md` - Contributor setup guide covering convention plugins, build and test commands, native image metadata regeneration, code style, and testing conventions.
+- `docs/contributing/documentation-guide.md` - Guide for writing and validating MkDocs documentation, frontmatter descriptions, DOCS_MAP sync, anchor checks, and style conventions.
+- `docs/contributing/publishing.md` - Release and publishing guide for Maven Central, Gradle Plugin Portal, npm CLI packages, and GitHub Releases using the manual release workflows.
+- `docs/contributing/npm-publishing.md` - Build, verify, and publish @openapi-testgen/cli and platform-specific native npm packages from release-candidate tarballs or local builds.
 
 ### Changelog
 
-- `docs/changelog/CHANGELOG.md` - Release history documenting notable changes, new features, breaking changes, and fixes for each version following Semantic Versioning.
+- `docs/changelog/CHANGELOG.md` - Release history of OpenAPI Test Generator covering breaking changes, new features, behavioral changes, bug fixes, and consumer dependency updates.

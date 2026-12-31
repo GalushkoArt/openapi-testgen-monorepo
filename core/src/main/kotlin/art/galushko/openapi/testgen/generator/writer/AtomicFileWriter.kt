@@ -1,8 +1,12 @@
 package art.galushko.openapi.testgen.generator.writer
 
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Writes files atomically: content is first written to a temporary sibling file which is then
@@ -10,10 +14,15 @@ import java.nio.file.StandardCopyOption
  * written output. Write failures propagate to the caller; the temporary file is always cleaned up.
  */
 public object AtomicFileWriter {
+    private val instanceToken: String = java.lang.Long.toUnsignedString(
+        UUID.randomUUID().mostSignificantBits,
+        Character.MAX_RADIX,
+    )
+    private val tempCounter = AtomicLong(0L)
 
     /**
-     * Writes to [outFile] by invoking [writeContent] against a temporary sibling file and
-     * atomically moving the result into place. Missing parent directories are created.
+     * Writes to [outFile] by invoking [writeContent] against an exclusively reserved temporary sibling
+     * file and atomically moving the result into place. Missing parent directories are created.
      *
      * @param outFile target file; must have a parent directory
      * @param writeContent callback that writes the content to the provided temporary file
@@ -27,17 +36,32 @@ public object AtomicFileWriter {
         if (!parentDir.exists()) {
             parentDir.mkdirs()
         }
-        val tmpFile = File(parentDir, outFile.name + ".tmp")
+        val tmpPath = reserveTempFile(parentDir.toPath())
+        var moved = false
         try {
-            writeContent(tmpFile)
+            writeContent(tmpPath.toFile())
             Files.move(
-                tmpFile.toPath(),
+                tmpPath,
                 outFile.toPath(),
                 StandardCopyOption.REPLACE_EXISTING,
                 StandardCopyOption.ATOMIC_MOVE,
             )
+            moved = true
         } finally {
-            runCatching { tmpFile.delete() }
+            if (!moved) {
+                runCatching { Files.deleteIfExists(tmpPath) }
+            }
+        }
+    }
+
+    private fun reserveTempFile(parentDir: Path): Path {
+        while (true) {
+            val candidate = parentDir.resolve(".tg-$instanceToken-${tempCounter.incrementAndGet()}.tmp")
+            try {
+                return Files.createFile(candidate)
+            } catch (_: FileAlreadyExistsException) {
+                // Retry with the next sequence number if a sibling already exists
+            }
         }
     }
 }

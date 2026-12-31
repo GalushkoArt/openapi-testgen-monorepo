@@ -23,6 +23,7 @@ import java.util.stream.Stream
 class OutOfMinimumBoundaryNumberSchemaValidationRuleTest : ValidationRuleTest() {
     private val rule = OutOfMinimumBoundaryNumberSchemaValidationRule()
 
+    @Suppress("LongMethod")
     fun schemaProvider(): Stream<Arguments> = Stream.of(
         Arguments.of(
             "Integer schema with minimum",
@@ -67,6 +68,41 @@ class OutOfMinimumBoundaryNumberSchemaValidationRuleTest : ValidationRuleTest() 
                 .exclusiveMinimum(true)
                 .multipleOf(BigDecimal.valueOf(5)),
             sequenceOf(BigDecimal.valueOf(20))
+        ),
+        Arguments.of(
+            "Integer schema with a fractional exclusiveMinimum",
+            IntegerSchema().exclusiveMinimumValue(BigDecimal("1.5")),
+            sequenceOf(BigDecimal("1"))
+        ),
+        Arguments.of(
+            "Integer schema with a fractional exclusiveMinimum and multipleOf",
+            IntegerSchema().exclusiveMinimumValue(BigDecimal("1.5")).multipleOf(BigDecimal("3")),
+            sequenceOf(BigDecimal("0"))
+        ),
+        Arguments.of(
+            "Integer schema whose minimum is no multiple of multipleOf",
+            IntegerSchema().minimum(BigDecimal("5")).multipleOf(BigDecimal("3")),
+            sequenceOf(BigDecimal("3"))
+        ),
+        Arguments.of(
+            "Integer schema with minimum stricter than exclusiveMinimum",
+            IntegerSchema().minimum(BigDecimal("5")).exclusiveMinimumValue(BigDecimal("0.1")),
+            sequenceOf(BigDecimal("4"))
+        ),
+        Arguments.of(
+            "Number schema with a numeric (3.1) exclusiveMinimum",
+            NumberSchema().exclusiveMinimumValue(BigDecimal("0.5")),
+            sequenceOf(BigDecimal("0.5"))
+        ),
+        Arguments.of(
+            "Integer schema with a numeric (3.1) exclusiveMinimum and multipleOf",
+            IntegerSchema().exclusiveMinimumValue(BigDecimal.TEN).multipleOf(BigDecimal(5)),
+            sequenceOf(BigDecimal.TEN)
+        ),
+        Arguments.of(
+            "Integer schema with minimum next to a numeric (3.1) exclusiveMinimum",
+            IntegerSchema().minimum(BigDecimal.ONE).exclusiveMinimumValue(BigDecimal.TEN),
+            sequenceOf(BigDecimal.TEN)
         ),
         Arguments.of("Integer schema without minimum", IntegerSchema(), emptySequence<Any>()),
         Arguments.of("String schema with minimum", StringSchema().minimum(BigDecimal.valueOf(10)), emptySequence<Any>())

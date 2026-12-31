@@ -5,7 +5,7 @@
         "operationName" : "validateNullables",
         "testCases" : [
             {
-                "name" : "Incorrect Request Body: Object Property alternateEmail Wrong Email Format",
+                "name" : "Incorrect Request Body: Object Property description Out Of Maximum Length String",
                 "method" : "POST",
                 "path" : "/validation/nullables",
                 "queryParams" : { },
@@ -29,7 +29,41 @@
                     "other" : { }
                 },
                 "body" : {
-                    "alternateEmail" : "invalid.email@example"
+                    "description" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "requestBodyMediaType" : "application/json",
+                "expectedBody" : null,
+                "responseBodyMediaType" : null,
+                "needToComplete" : false,
+                "expectedStatusCode" : 400,
+                "rule" : "art.galushko.openapi.testgen.rules.composed.ObjectItemSchemaValidationRule"
+            },
+            {
+                "name" : "Incorrect Request Body: Object Property description Out Of Minimum Length String",
+                "method" : "POST",
+                "path" : "/validation/nullables",
+                "queryParams" : { },
+                "pathParams" : { },
+                "headers" : [
+                    {
+                        "key" : "authorization",
+                        "value" : "<valid_BearerAuth_placeholder>"
+                    }
+                ],
+                "cookie" : [ ],
+                "securityValues" : {
+                    "queryParams" : { },
+                    "headers" : [
+                        {
+                            "key" : "authorization",
+                            "value" : "<valid_BearerAuth_placeholder>"
+                        }
+                    ],
+                    "cookie" : [ ],
+                    "other" : { }
+                },
+                "body" : {
+                    "description" : ""
                 },
                 "requestBodyMediaType" : "application/json",
                 "expectedBody" : null,
@@ -74,90 +108,12 @@
                 "rule" : "art.galushko.openapi.testgen.rules.auth.InvalidSecurityValuesAuthValidationRule"
             },
             {
-                "name" : "Invalid Query optionalEmail parameter: Out Of Minimum Length String",
-                "method" : "POST",
-                "path" : "/validation/nullables",
-                "queryParams" : {
-                    "optionalEmail" : ""
-                },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "description" : null,
-                    "alternateEmail" : null
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : null,
-                "responseBodyMediaType" : null,
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.schema.OutOfMinimumLengthStringSchemaValidationRule"
-            },
-            {
-                "name" : "Invalid Query optionalEmail parameter: Wrong Email Format",
-                "method" : "POST",
-                "path" : "/validation/nullables",
-                "queryParams" : {
-                    "optionalEmail" : "invalid.email@example"
-                },
-                "pathParams" : { },
-                "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    }
-                ],
-                "cookie" : [ ],
-                "securityValues" : {
-                    "queryParams" : { },
-                    "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        }
-                    ],
-                    "cookie" : [ ],
-                    "other" : { }
-                },
-                "body" : {
-                    "description" : null,
-                    "alternateEmail" : null
-                },
-                "requestBodyMediaType" : "application/json",
-                "expectedBody" : null,
-                "responseBodyMediaType" : null,
-                "needToComplete" : false,
-                "expectedStatusCode" : 400,
-                "rule" : "art.galushko.openapi.testgen.rules.schema.WrongEmailFormatSchemaValidationRule"
-            },
-            {
                 "name" : "Invalid X-API-Key API key security",
                 "method" : "POST",
                 "path" : "/validation/nullables",
                 "queryParams" : { },
                 "pathParams" : { },
                 "headers" : [
-                    {
-                        "key" : "authorization",
-                        "value" : "<valid_BearerAuth_placeholder>"
-                    },
                     {
                         "key" : "X-API-Key",
                         "value" : "some_really_invalid_api_key"
@@ -167,10 +123,6 @@
                 "securityValues" : {
                     "queryParams" : { },
                     "headers" : [
-                        {
-                            "key" : "authorization",
-                            "value" : "<valid_BearerAuth_placeholder>"
-                        },
                         {
                             "key" : "X-API-Key",
                             "value" : "some_really_invalid_api_key"
